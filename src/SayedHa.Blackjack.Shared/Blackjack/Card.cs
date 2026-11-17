@@ -1,5 +1,4 @@
-﻿
-// This file is part of SayedHa.Blackjack.
+﻿// This file is part of SayedHa.Blackjack.
 //
 // SayedHa.Blackjack is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -13,12 +12,18 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
+
 using SayedHa.Blackjack.Shared.Blackjack.Exceptions;
 
 namespace SayedHa.Blackjack.Shared {
+    /// <summary>
+    /// A single playing card, identified by its suit and number.
+    /// Two cards are equal when their suit and number match.
+    /// </summary>
     public class Card {
         public CardSuit Suit { get; init; }
         public CardNumber Number { get; init; }
+
         /// <summary>
         /// If true, the user did not see this card.
         /// For ex: typically the first card after a shuffle
@@ -26,18 +31,20 @@ namespace SayedHa.Blackjack.Shared {
         /// If card counting will happen, this card should not be counted.
         /// </summary>
         public bool WasCardBurned { get; set; } = false;
+
         public override bool Equals(object? obj) {
             var other = obj as Card;
             if (other == null) return false;
 
             return other.Suit == this.Suit && other.Number == this.Number;
         }
+
         override public int GetHashCode() {
             return this.Suit.GetHashCode() * this.Number.GetHashCode();
         }
 
         // note: these characters don't seem to be supported in the fonts used in the terminal
-        public override string ToString() => 
+        public override string ToString() =>
             $"{Number.GetFriendlyString()}{Suit.GetFriendlyString()}";
 
         public string ToString(bool useSymbols) =>
@@ -50,6 +57,7 @@ namespace SayedHa.Blackjack.Shared {
         Spade,
         Club
     }
+
     public enum CardNumber {
         Ace,
         Two,
@@ -65,6 +73,7 @@ namespace SayedHa.Blackjack.Shared {
         Queen,
         King
     }
+
     public static class CardNumberExtension {
         // TODO:Perf This code is taking up a lot of CPU time
         private static readonly int[] AceValues = new[] { 11, 1 };
@@ -97,6 +106,7 @@ namespace SayedHa.Blackjack.Shared {
                 default: throw new ApplicationException($"Unknown card number:'{cardNumber}'");
             }
         }
+
         public static string GetFriendlyString(this CardNumber cardNumber) {
             switch (cardNumber) {
                 // 11 value must come first here or the Hand.GetScore method must be updated
@@ -116,30 +126,39 @@ namespace SayedHa.Blackjack.Shared {
                 default: throw new ApplicationException($"Unknown card number:'{cardNumber}'");
             }
         }
-        public static (CardNumber sortedCard1, CardNumber sortedCard2) Sort(this CardNumber opponentCard1, CardNumber opponentCard2) => (opponentCard1, opponentCard2) switch { 
-            { opponentCard1: var oc1, opponentCard2: var oc2 } when oc1 > oc2 => (oc1, oc2), 
-            { opponentCard1: var oc1, opponentCard2: var oc2 } when oc1 < oc2 => (oc2, oc1), 
+
+        public static (CardNumber sortedCard1, CardNumber sortedCard2) Sort(this CardNumber opponentCard1,
+            CardNumber opponentCard2) => (opponentCard1, opponentCard2) switch {
+            { opponentCard1: var oc1, opponentCard2: var oc2 } when oc1 > oc2 => (oc1, oc2),
+            { opponentCard1: var oc1, opponentCard2: var oc2 } when oc1 < oc2 => (oc2, oc1),
             { opponentCard1: var oc1, opponentCard2: var oc2 } when oc1 == oc2 => (oc1, oc2),
-            (_, _) => throw new ApplicationException($"Unable to compare these CardNumbers: '{opponentCard1}','{opponentCard2}'")
+            (_, _) => throw new ApplicationException(
+                $"Unable to compare these CardNumbers: '{opponentCard1}','{opponentCard2}'")
         };
+
         public static bool IsAPairWith(this CardNumber card1, CardNumber card2) => card1 == card2;
+
         public static bool ContainsAnAce(this CardNumber card1, CardNumber card2) => (card1, card2) switch {
             (CardNumber.Ace, _) => true,
             (_, CardNumber.Ace) => true,
             (_, _) => false
         };
+
         public static bool ContainsAnAce(this CardNumber card1, params CardNumber[] otherCards) {
-            if(card1 == CardNumber.Ace) {
+            if (card1 == CardNumber.Ace) {
                 return true;
             }
-            foreach(var card in otherCards) {
-                if(card == CardNumber.Ace) {
+
+            foreach (var card in otherCards) {
+                if (card == CardNumber.Ace) {
                     return true;
                 }
             }
+
             return false;
         }
     }
+
     public static class CardSuitExtensions {
         public static string GetFriendlyString(this CardSuit cardSuit) => cardSuit switch {
             CardSuit.Club => "(c)",
@@ -148,6 +167,7 @@ namespace SayedHa.Blackjack.Shared {
             CardSuit.Spade => "(s)",
             _ => throw new ArgumentException()
         };
+
         public static string GetFriendlyString(this CardSuit cardSuit, bool useSymbols) =>
             (cardSuit, useSymbols) switch {
                 (CardSuit.Club, false) => "(c)",
