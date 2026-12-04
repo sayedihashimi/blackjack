@@ -21,10 +21,17 @@ namespace SayedHa.Roulette.Cli {
     public abstract class CommandBase : ICommand {
         public abstract Command CreateCommand();
 
-        protected Option OptionVerbose() =>
-            new Option(new string[] { "--verbose" }, "Enables verbose output.") {
-                Argument = new Argument<bool>(name: "verbose")
+        protected Option<bool> OptionVerbose() =>
+            new Option<bool>("--verbose") {
+                Description = "Enables verbose output."
             };
+
+        /// <summary>
+        /// Returns the value of an option, or null when it was not passed on the command line.
+        /// A bool option has an implicit result even when it is not passed, so check Implicit.
+        /// </summary>
+        protected static T? GetValueIfPassed<T>(ParseResult parseResult, Option<T> option) where T : struct =>
+            parseResult.GetResult(option) is { Implicit: false } ? parseResult.GetValue(option) : null;
 
         public bool EnableVerbose { get; set; }
     }

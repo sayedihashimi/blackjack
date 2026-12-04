@@ -33,8 +33,7 @@ app.MapGet("/weatherforecast", () => {
 		.ToArray();
 	return forecast;
 })
-.WithName("GetWeatherForecast")
-.WithOpenApi();
+.WithName("GetWeatherForecast");
 
 app.MapHandEndpoints();
 
@@ -43,3 +42,6 @@ app.Run();
 internal record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary) {
 	public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
 }
+
+// Makes Program visible to the tests, which host the app with WebApplicationFactory.
+public partial class Program;

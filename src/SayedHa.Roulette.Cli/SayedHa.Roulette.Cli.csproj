@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- nuget related properties -->
     <Authors>Sayed Ibrahim Hashimi</Authors>
@@ -13,7 +13,6 @@
     <PackageProjectUrl>https://github.com/sayedihashimi/blackjack</PackageProjectUrl>
     <RepositoryUrl>https://github.com/sayedihashimi/blackjack</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageType>DotNetCliTool</PackageType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- tool related properties -->
     <PackAsTool>true</PackAsTool>
@@ -21,8 +20,8 @@
     <PackageOutputPath>./nupkg</PackageOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="System.CommandLine" Version="2.0.0-beta1.20371.2" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.9" />
+    <PackageReference Include="System.CommandLine" Version="3.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SayedHa.Blackjack.Shared\SayedHa.Blackjack.Shared.csproj" />

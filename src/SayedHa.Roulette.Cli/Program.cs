@@ -14,4 +14,4 @@
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
 using SayedHa.Roulette.Cli;
 
-await new RouletteCliProgram().Execute(args);
+return await new RouletteCliProgram().Execute(args);

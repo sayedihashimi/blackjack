@@ -14,8 +14,6 @@
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
 using Microsoft.Extensions.Options;
 using System.CommandLine;
-using System.CommandLine.Builder;
-using System.CommandLine.Parsing;
 
 namespace SayedHa.Blackjack.Cli {
     public class BlackjackProgram {
@@ -30,13 +28,12 @@ namespace SayedHa.Blackjack.Cli {
             _playCommand = playCommand;
         }
         public Task<int> Execute(string[] args) {
-            Parser _parser = new CommandLineBuilder()
-                .AddCommand(_analyzeCommand.CreateCommand())
-                .AddCommand(_playCommand.CreateCommand())
-                .UseDefaults()
-                .Build();
+            var rootCommand = new RootCommand {
+                _analyzeCommand.CreateCommand(),
+                _playCommand.CreateCommand()
+            };
 
-            return _parser.InvokeAsync(args);
+            return rootCommand.Parse(args).InvokeAsync();
         }
     }
     public sealed class BlackjackAppSettings {

@@ -1,4 +1,4 @@
-A .NET 7 command line tool to play blackjack. After installing this tool run `blackjack play` to
+A .NET 11 command line tool to play blackjack. After installing this tool run `blackjack play` to
 start the interactive game. You can enable the hint mode to provide hints as you play if you
 make any errors.
 
@@ -8,7 +8,7 @@ dotnet CLI tool to play blackjack, more info coming soon here.
 
 ## Installation
 
-To install this tool you must have .NET 7 installed and execute the command below.
+To install this tool you must have .NET 11 installed and execute the command below.
 
 ```bash
 dotnet tool install --global SayedHa.Blackjack.Cli

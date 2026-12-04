@@ -2,16 +2,25 @@ version: 1.0.{build}
 image: Visual Studio 2022
 configuration: Release
 before_build:
-- pwsh: .\dotnet-install.ps1 -Version 8.0.300
-- pwsh: dotnet restore src/SayedHa.Blackjack.sln
-build:
-  project: src/SayedHa.Blackjack.sln
-  verbosity: normal
+# Install the SDK that global.json asks for. A ps: step shares its environment with the
+# steps after it, so the PATH change makes later steps use this SDK, not the image's.
+- ps: |
+    .\dotnet-install.ps1 -Version 11.0.100 -InstallDir "$env:LOCALAPPDATA\Microsoft\dotnet"
+    $env:PATH = "$env:LOCALAPPDATA\Microsoft\dotnet;$env:PATH"
+# The dotnet commands run as cmd: steps, which fail the build when the command exits non-zero.
+- cmd: dotnet --version
+- cmd: dotnet restore src/SayedHa.Blackjack.sln
+# the Visual Studio 2022 MSBuild cannot load the .NET 11 SDK, so build with the dotnet CLI
+build_script:
+- cmd: dotnet build src/SayedHa.Blackjack.sln -c Release --no-restore
 after_build:
-- pwsh: dotnet pack src/SayedHa.Blackjack.Console/SayedHa.Blackjack.Console.csproj -c Release
-- pwsh: dotnet pack src/SayedHa.Blackjack.Cli/SayedHa.Blackjack.Cli.csproj -c Release
-- pwsh: dotnet pack src/SayedHa.Roulette.Cli/SayedHa.Roulette.Cli.csproj -c Release
-- pwsh: dotnet pack src/SayedHa.Roulette.Console/SayedHa.Roulette.Console.csproj -c Release
+- cmd: dotnet pack src/SayedHa.Blackjack.Console/SayedHa.Blackjack.Console.csproj -c Release --no-build
+- cmd: dotnet pack src/SayedHa.Blackjack.Cli/SayedHa.Blackjack.Cli.csproj -c Release --no-build
+- cmd: dotnet pack src/SayedHa.Roulette.Cli/SayedHa.Roulette.Cli.csproj -c Release --no-build
+- cmd: dotnet pack src/SayedHa.Roulette.Console/SayedHa.Roulette.Console.csproj -c Release --no-build
+test_script:
+# run from src so dotnet test finds src/global.json, which selects Microsoft Testing Platform
+- cmd: cd src && dotnet test --solution SayedHa.Blackjack.sln -c Release --no-build
 artifacts:
 - path: src/SayedHa.Blackjack.Console/bin/Release/*.nupkg
 - path: src/SayedHa.Blackjack.Cli/nupkg/*.nupkg
