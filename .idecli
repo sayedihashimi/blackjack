@@ -1,0 +1,9 @@
+{
+  "lsp-servers": {
+    "resharper": {
+      "initializationOptions": {
+        "solution": "src/SayedHa.Blackjack.sln"
+      }
+    }
+  }
+}
