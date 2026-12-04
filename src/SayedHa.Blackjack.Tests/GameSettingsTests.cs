@@ -39,7 +39,7 @@ namespace SayedHa.Blackjack.Tests {
             Assert.Equal(gs.InitialBankroll, newGameSettingsFromJson!.InitialBankroll);
         }
         [Fact]
-        public async void TestReadGameSettingsFromJsonFile() {
+        public async Task TestReadGameSettingsFromJsonFile() {
             var gs = new GameSettings();
             gs.MaximumBet = 123456;
             gs.InitialBankroll = 145669874;
