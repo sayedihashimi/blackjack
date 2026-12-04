@@ -19,7 +19,8 @@ after_build:
 - cmd: dotnet pack src/SayedHa.Roulette.Cli/SayedHa.Roulette.Cli.csproj -c Release --no-build
 - cmd: dotnet pack src/SayedHa.Roulette.Console/SayedHa.Roulette.Console.csproj -c Release --no-build
 test_script:
-- cmd: dotnet test --solution src/SayedHa.Blackjack.sln -c Release --no-build
+# run from src so dotnet test finds src/global.json, which selects Microsoft Testing Platform
+- cmd: cd src && dotnet test --solution SayedHa.Blackjack.sln -c Release --no-build
 artifacts:
 - path: src/SayedHa.Blackjack.Console/bin/Release/*.nupkg
 - path: src/SayedHa.Blackjack.Cli/nupkg/*.nupkg
