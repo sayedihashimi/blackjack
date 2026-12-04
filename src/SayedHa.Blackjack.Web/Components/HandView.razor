@@ -1,0 +1,50 @@
+@* A hand of cards with its score, and for the player its bet and result. *@
+<div class="hand @(IsActive ? "hand-active" : "")" aria-current="@(IsActive ? "true" : null)">
+    <div class="hand-cards">
+        @for (var i = 0; i < Hand.DealtCards.Count; i++) {
+            <PlayingCard Card="Hand.DealtCards[i]" FaceDown="HideFirstCard && i == 0" />
+        }
+    </div>
+    <div class="hand-info">
+        <span class="hand-score">@ScoreText</span>
+        @if (IsBlackjack) {
+            <span class="tag tag-blackjack">Blackjack</span>
+        }
+        @if (!HideFirstCard && Hand.GetScore() > 21) {
+            <span class="tag tag-bust">Busted</span>
+        }
+        @if (ShowBet) {
+            <span class="hand-bet">Bet @Money.Format(Hand.Bet)</span>
+        }
+        @if (ShowResult) {
+            <span class="tag @ResultClass">@ResultText</span>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Hand Hand { get; set; } = default!;
+    [Parameter] public bool IsDealer { get; set; }
+    [Parameter] public bool HideFirstCard { get; set; }
+    [Parameter] public bool ShowBet { get; set; }
+    [Parameter] public bool ShowResult { get; set; }
+    [Parameter] public bool IsActive { get; set; }
+
+    private string ScoreText => HideFirstCard ? "Score ?" : $"Score {Hand.GetScore()}";
+
+    private bool IsBlackjack => Hand.DealtCards.Count == 2 && !HideFirstCard &&
+        (IsDealer ? Hand.DoesDealerHaveBlackjack() : Hand.DoesHandHaveBlackjack());
+
+    private string ResultText => Hand.HandResult switch {
+        HandResult.OpponentWon => $"You won {Money.Format(Math.Abs(Hand.BetResult ?? Hand.Bet))}",
+        HandResult.DealerWon => $"You lost {Money.Format(Math.Abs(Hand.BetResult ?? Hand.Bet))}",
+        HandResult.Push => "Push",
+        _ => "In play",
+    };
+
+    private string ResultClass => Hand.HandResult switch {
+        HandResult.OpponentWon => "tag-won",
+        HandResult.DealerWon => "tag-lost",
+        _ => "tag-push",
+    };
+}

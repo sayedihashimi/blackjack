@@ -36,6 +36,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		.editorconfig = .editorconfig
 	EndProjectSection
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SayedHa.Blackjack.Web", "SayedHa.Blackjack.Web\SayedHa.Blackjack.Web.csproj", "{AC5C4545-20EA-4AE0-B401-2B2791CF83EE}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SayedHa.Blackjack.Web.Tests", "SayedHa.Blackjack.Web.Tests\SayedHa.Blackjack.Web.Tests.csproj", "{0E0FC9B6-968F-43E0-A403-9A475C03E7B6}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -66,11 +70,21 @@ Global
 		{163F97B0-F72D-4841-ABBC-01D6266D6737}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{163F97B0-F72D-4841-ABBC-01D6266D6737}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{163F97B0-F72D-4841-ABBC-01D6266D6737}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AC5C4545-20EA-4AE0-B401-2B2791CF83EE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AC5C4545-20EA-4AE0-B401-2B2791CF83EE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AC5C4545-20EA-4AE0-B401-2B2791CF83EE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AC5C4545-20EA-4AE0-B401-2B2791CF83EE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0E0FC9B6-968F-43E0-A403-9A475C03E7B6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0E0FC9B6-968F-43E0-A403-9A475C03E7B6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0E0FC9B6-968F-43E0-A403-9A475C03E7B6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0E0FC9B6-968F-43E0-A403-9A475C03E7B6}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{AC5C4545-20EA-4AE0-B401-2B2791CF83EE} = {02893848-AD2C-4EF8-A031-57385011DB8E}
+		{0E0FC9B6-968F-43E0-A403-9A475C03E7B6} = {82E533D6-1C0E-4BD8-BACA-6A822BCF1062}
 		{F1371977-B0E1-4AE7-8A1B-3B79DB80D57E} = {02893848-AD2C-4EF8-A031-57385011DB8E}
 		{9C46C191-FE2C-4543-9EA9-F7F10A1832D1} = {82E533D6-1C0E-4BD8-BACA-6A822BCF1062}
 		{327A419F-A4DB-444B-A24B-A426303E3BAF} = {02893848-AD2C-4EF8-A031-57385011DB8E}
