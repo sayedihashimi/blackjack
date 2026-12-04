@@ -13,8 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
 using SayedHa.Blackjack.Shared;
-using SayedHa.Blackjack.Shared.Betting;
-using SayedHa.Blackjack.Shared.Players;
+using SayedHa.Blackjack.Tests.TestSupport;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -43,18 +42,8 @@ namespace SayedHa.Blackjack.Tests {
             new Card { Number = CardNumber.Four, Suit = CardSuit.Spade },
         };
 
-        private (Game game, Bankroll bankroll) CreateGame(ScriptedPlayer player, int betAmount, bool validateNextAction = false) {
-            var bankroll = new Bankroll(1000, _logger);
-            var pf = new ScriptedParticipantFactory(player, new AsyncBettingStrategy(bankroll, betAmount), _logger);
-            var game = new GameFactory().CreateNewGame(
-                new CardDeckFactory().CreateCardDeck(GetDeck(), 1, _logger),
-                1,
-                pf,
-                pf.OpponentPlayStrategy,
-                BlackjackSettings.GetBlackjackSettings().ShuffleThresholdPercent);
-            game.Opponents[0].ValidateNextAction = validateNextAction;
-            return (game, bankroll);
-        }
+        private (Game game, Bankroll bankroll) CreateGame(ScriptedPlayer player, int betAmount, bool validateNextAction = false) =>
+            ScriptedGame.Create(GetDeck(), player, betAmount, validateNextAction);
 
         [Fact]
         public async Task Test_PlayGameAsync_WaitsForPlayerAndBet() {
@@ -111,52 +100,6 @@ namespace SayedHa.Blackjack.Tests {
             cts.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => play);
-        }
-
-        private sealed class ScriptedPlayer : Player {
-            private readonly Queue<HandAction> _actions;
-            private readonly bool _waitForever;
-
-            public ScriptedPlayer(params HandAction[] actions) => _actions = new Queue<HandAction>(actions);
-            public ScriptedPlayer(bool waitForever) : this() => _waitForever = waitForever;
-
-            public int NumCalls { get; private set; }
-            public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-            public override HandActionAndReason GetNextAction(Hand hand, DealerHand dealerHand, int dollarsRemaining) =>
-                throw new NotSupportedException("this player only decides asynchronously");
-
-            public override async ValueTask<HandActionAndReason> GetNextActionAsync(Hand hand, DealerHand dealerHand, int dollarsRemaining, CancellationToken cancellationToken = default) {
-                NumCalls++;
-                Asked.TrySetResult();
-                if (_waitForever) {
-                    await Task.Delay(Timeout.Infinite, cancellationToken);
-                }
-                await Task.Yield();
-                return new HandActionAndReason(_actions.Dequeue(), "scripted");
-            }
-        }
-
-        private sealed class AsyncBettingStrategy : BettingStrategy {
-            private readonly int _betAmount;
-            public AsyncBettingStrategy(Bankroll bankroll, int betAmount) : base(bankroll) => _betAmount = betAmount;
-
-            public override int GetNextBetAmount(Game game) =>
-                throw new NotSupportedException("this strategy only decides asynchronously");
-
-            public override async ValueTask<int> GetNextBetAmountAsync(Game game, CancellationToken cancellationToken = default) {
-                await Task.Yield();
-                return _betAmount;
-            }
-        }
-
-        private sealed class ScriptedParticipantFactory : ParticipantFactory {
-            private readonly Player _player;
-            public ScriptedParticipantFactory(Player player, BettingStrategy bettingStrategy, ILogger logger)
-                : base(bettingStrategy, OpponentPlayStrategy.UserInput, logger) => _player = player;
-
-            public override Participant CreateNewOpponent(OpponentPlayStrategy strategy, ILogger logger) =>
-                new Participant(ParticipantRole.Player, _player, BettingStrategy);
         }
     }
 }

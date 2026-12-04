@@ -177,6 +177,16 @@ namespace SayedHa.Blackjack.Shared {
 
                 if (allHandsBusted || allHandsBlackjack) {
                     game.Status = GameStatus.Finished;
+                    // the dealer does not play, so settle the busted hands here;
+                    // blackjack hands were already paid when they were dealt
+                    foreach (var opponent in game.Opponents) {
+                        foreach (var hand in opponent.Hands) {
+                            if (hand.GetScore() > BlackjackSettings.GetBlackjackSettings().MaxScore) {
+                                opponent.BettingStrategy.Bankroll.AddToDollarsRemaining(hand.Bet * -1F, opponent.Name);
+                                game.Dealer.BettingStrategy.Bankroll.AddToDollarsRemaining(hand.Bet, game.Dealer.Name);
+                            }
+                        }
+                    }
                 }
                 else {
                     await PlayForParticipantAsync(game.Dealer, game.Dealer, game.Cards, true, cancellationToken);
@@ -189,9 +199,10 @@ namespace SayedHa.Blackjack.Shared {
                         foreach (var hand in opponent.Hands) {
                             var handScore = hand.GetScore();
                             if (handScore > 21) {
-                                hand.SetHandResult(HandResult.DealerWon, hand.Bet * 1F);
+                                // a busted hand loses, even when the dealer busts too
+                                hand.SetHandResult(HandResult.DealerWon, hand.Bet * -1F);
                                 opponent.BettingStrategy.Bankroll.AddToDollarsRemaining(hand.BetResult!.Value, opponent.Name);
-                                game.Dealer.BettingStrategy.Bankroll.AddToDollarsRemaining(hand.Bet * -1F, game.Dealer.Name);
+                                game.Dealer.BettingStrategy.Bankroll.AddToDollarsRemaining(hand.Bet, game.Dealer.Name);
                                 // sb.Append($"↓Busted ${hand.Bet:F0} ");
                             }
                             else if (handScore == dealerScore) {
