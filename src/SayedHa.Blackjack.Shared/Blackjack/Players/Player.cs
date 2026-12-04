@@ -25,5 +25,12 @@ namespace SayedHa.Blackjack.Shared.Players {
         /// style they prefer.
         /// </summary>
         public abstract HandActionAndReason GetNextAction(Hand hand, DealerHand dealerHand, int dollarsRemaining);
+
+        /// <summary>
+        /// The action the game uses. By default it returns GetNextAction right away; a player
+        /// that waits for input, such as a click in a web page, overrides this.
+        /// </summary>
+        public virtual ValueTask<HandActionAndReason> GetNextActionAsync(Hand hand, DealerHand dealerHand, int dollarsRemaining, CancellationToken cancellationToken = default) =>
+            new(GetNextAction(hand, dealerHand, dollarsRemaining));
     }
 }
