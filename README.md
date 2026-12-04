@@ -4,6 +4,22 @@ make any errors.
 
 ![gif showing game play using blackjack play](src/SayedHa.Blackjack.Cli/media/2023.blackjack.readme.gif)
 
+## Play in your browser
+
+The same game runs in the browser at https://sayedihashimi.github.io/blackjack/. It has the same
+options as `blackjack play`, including hint mode and the session summary. Nothing is saved and
+there is no sign-in; reloading the page starts a new session.
+
+The web app is a Blazor WebAssembly app in `src/SayedHa.Blackjack.Web`, so the game runs in the
+browser and the site is static files. To run it locally:
+
+```bash
+dotnet run --project src/SayedHa.Blackjack.Web
+```
+
+Every push to `main` that changes `src` publishes it to GitHub Pages
+(`.github/workflows/deploy-web.yml`).
+
 ## Installation
 
 To install this tool you must have .NET 11 installed and execute the command below.
