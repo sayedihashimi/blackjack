@@ -27,6 +27,17 @@ namespace SayedHa.Roulette.Cli {
         public RouletteCliProgram() {
             RegisterServices();
         }
+        /// <summary>
+        /// Creates the program with the given reporter and settings file, used by the tests.
+        /// </summary>
+        public RouletteCliProgram(IReporter reporter, IDefaultGameSettingsFile defaultGameSettingsFile) {
+            _services = new ServiceCollection();
+            _serviceProvider = _services
+                                .AddSingleton(reporter)
+                                .AddSingleton(defaultGameSettingsFile)
+                                .AddScoped<IGameSettingsFactory, GameSettingsFactory>()
+                                .BuildServiceProvider();
+        }
         public async Task<int> Execute(string[] args) {
             _parser = new CommandLineBuilder()
                         .AddCommand(
