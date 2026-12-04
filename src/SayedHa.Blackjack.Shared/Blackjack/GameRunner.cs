@@ -72,7 +72,24 @@ namespace SayedHa.Blackjack.Shared {
             }
         }
 
+        /// <summary>
+        /// Plays one game for players and betting strategies that decide right away, such as
+        /// the computer players. A player that waits for input, such as a click in a web page,
+        /// needs PlayGameAsync.
+        /// </summary>
         public GameResult PlayGame(Game game) {
+            var play = PlayGameAsync(game);
+            if (!play.IsCompleted) {
+                throw new InvalidOperationException($"A player or betting strategy did not decide synchronously. Use {nameof(PlayGameAsync)} for players that wait for input.");
+            }
+            return play.Result;
+        }
+
+        /// <summary>
+        /// Plays one game. Bets and next actions come from the async methods of the betting
+        /// strategies and players, so a player can wait for input before it decides.
+        /// </summary>
+        public async ValueTask<GameResult> PlayGameAsync(Game game, CancellationToken cancellationToken = default) {
             CurrentGame = game;
             Debug.Assert(game != null);
             Debug.Assert(game.Cards != null);
@@ -95,7 +112,7 @@ namespace SayedHa.Blackjack.Shared {
             // TODO: move index to participant, maybe make a name property or something
             int index = 1;
             foreach (var opponent in game.Opponents) {
-                int betAmount = opponent.BettingStrategy.GetNextBetAmount(game);
+                int betAmount = await opponent.BettingStrategy.GetNextBetAmountAsync(game, cancellationToken);
                 BetAmountConfigured?.Invoke(this, new BetAmountConfiguredEventArgs(game,betAmount));
                 var newhand = new Hand(betAmount, _logger);
 
@@ -130,7 +147,7 @@ namespace SayedHa.Blackjack.Shared {
             if (!dealerHand.DoesDealerHaveBlackjack()) {
                 // play each opponent now
                 foreach (var opponent in game.Opponents) {
-                    PlayForParticipant(opponent, game.Dealer, game.Cards);
+                    await PlayForParticipantAsync(opponent, game.Dealer, game.Cards, cancellationToken: cancellationToken);
                 }
 
                 // now play for the dealer
@@ -160,9 +177,19 @@ namespace SayedHa.Blackjack.Shared {
 
                 if (allHandsBusted || allHandsBlackjack) {
                     game.Status = GameStatus.Finished;
+                    // the dealer does not play, so settle the busted hands here;
+                    // blackjack hands were already paid when they were dealt
+                    foreach (var opponent in game.Opponents) {
+                        foreach (var hand in opponent.Hands) {
+                            if (hand.GetScore() > BlackjackSettings.GetBlackjackSettings().MaxScore) {
+                                opponent.BettingStrategy.Bankroll.AddToDollarsRemaining(hand.Bet * -1F, opponent.Name);
+                                game.Dealer.BettingStrategy.Bankroll.AddToDollarsRemaining(hand.Bet, game.Dealer.Name);
+                            }
+                        }
+                    }
                 }
                 else {
-                    PlayForParticipant(game.Dealer, game.Dealer, game.Cards, true);
+                    await PlayForParticipantAsync(game.Dealer, game.Dealer, game.Cards, true, cancellationToken);
                     // now determine the results of the game
                     var dealerScore = game.Dealer.Hands[0].GetScore();
 
@@ -172,9 +199,10 @@ namespace SayedHa.Blackjack.Shared {
                         foreach (var hand in opponent.Hands) {
                             var handScore = hand.GetScore();
                             if (handScore > 21) {
-                                hand.SetHandResult(HandResult.DealerWon, hand.Bet * 1F);
+                                // a busted hand loses, even when the dealer busts too
+                                hand.SetHandResult(HandResult.DealerWon, hand.Bet * -1F);
                                 opponent.BettingStrategy.Bankroll.AddToDollarsRemaining(hand.BetResult!.Value, opponent.Name);
-                                game.Dealer.BettingStrategy.Bankroll.AddToDollarsRemaining(hand.Bet * -1F, game.Dealer.Name);
+                                game.Dealer.BettingStrategy.Bankroll.AddToDollarsRemaining(hand.Bet, game.Dealer.Name);
                                 // sb.Append($"↓Busted ${hand.Bet:F0} ");
                             }
                             else if (handScore == dealerScore) {
@@ -234,7 +262,7 @@ namespace SayedHa.Blackjack.Shared {
             return new GameResult(game.Dealer.Hands[0], allHands,game.Dealer, game.Opponents);
         }
 
-        protected void PlayForParticipant(Participant participant, Participant dealer, CardDeck cards, bool playForDealer = false) {
+        protected async ValueTask PlayForParticipantAsync(Participant participant, Participant dealer, CardDeck cards, bool playForDealer = false, CancellationToken cancellationToken = default) {
             Debug.Assert(participant != null);
             Debug.Assert(participant.Hands != null);
             Debug.Assert(participant.Hands.Count == 1);
@@ -243,14 +271,14 @@ namespace SayedHa.Blackjack.Shared {
             // _logger.LogLine($"playing for {participant.Role}");
             if(!playForDealer) {
                 // TODO: Check for blackjack and pay it out. The dealer shouldn't have blackjack here, it should have been detected already.
-                PlayHand(participant.Hands[0], (dealer.Hands[0] as DealerHand)!, participant, cards);
+                await PlayHandAsync(participant.Hands[0], (dealer.Hands[0] as DealerHand)!, participant, cards, cancellationToken);
             }
             else {
-                PlayHand(participant.Hands[0], (dealer.Hands[0] as DealerHand)!, dealer, cards);
+                await PlayHandAsync(participant.Hands[0], (dealer.Hands[0] as DealerHand)!, dealer, cards, cancellationToken);
             }
         }
 
-        protected HandActionAndReason GetValidatedNextAction(Participant participant, Hand hand, DealerHand dealerHand, bool isDealerHand) {
+        protected async ValueTask<HandActionAndReason> GetValidatedNextActionAsync(Participant participant, Hand hand, DealerHand dealerHand, bool isDealerHand, CancellationToken cancellationToken) {
             int maxCancels = 1000;
             int numCancels = 0;
             HandActionAndReason? nextAction = null;
@@ -258,7 +286,7 @@ namespace SayedHa.Blackjack.Shared {
                 bool isPlayCorrect = false;
                 var correctAction = StrategyPlayer.GetNextAction(hand, dealerHand, (int)Math.Floor(participant.BettingStrategy.Bankroll.DollarsRemaining));
                 do {
-                    nextAction = participant.Player.GetNextAction(hand, dealerHand, (int)Math.Floor(participant.BettingStrategy.Bankroll.DollarsRemaining));
+                    nextAction = await participant.Player.GetNextActionAsync(hand, dealerHand, (int)Math.Floor(participant.BettingStrategy.Bankroll.DollarsRemaining), cancellationToken);
                     isPlayCorrect = nextAction.HandAction == correctAction.HandAction;
 
                     if (!isPlayCorrect) {
@@ -273,14 +301,14 @@ namespace SayedHa.Blackjack.Shared {
             }
 
             if (nextAction == null) {
-                nextAction = participant.Player.GetNextAction(hand, dealerHand, (int)Math.Floor(participant.BettingStrategy.Bankroll.DollarsRemaining));
+                nextAction = await participant.Player.GetNextActionAsync(hand, dealerHand, (int)Math.Floor(participant.BettingStrategy.Bankroll.DollarsRemaining), cancellationToken);
             }
 
             return nextAction;
         }
 
         // returns a list because a hand can be split
-        protected List<Hand> PlayHand(Hand hand, DealerHand dealerHand, Participant participant, CardDeck cards) {
+        protected async ValueTask<List<Hand>> PlayHandAsync(Hand hand, DealerHand dealerHand, Participant participant, CardDeck cards, CancellationToken cancellationToken) {
             Debug.Assert(hand != null);
             Debug.Assert(participant != null);
             Debug.Assert(cards != null);
@@ -297,7 +325,7 @@ namespace SayedHa.Blackjack.Shared {
             bool isDealerHand = hand as DealerHand is object;
             HandActionAndReason? nextAction = null;
 
-            nextAction = GetValidatedNextAction(participant, hand, dealerHand, isDealerHand);
+            nextAction = await GetValidatedNextActionAsync(participant, hand, dealerHand, isDealerHand, cancellationToken);
 
             NextActionSelected?.Invoke(this, new NextActionSelectedEventArgs(CurrentGame,hand, dealerHand, nextAction.HandAction, isDealerHand));
             // if the nextAction is to split we need to create two hands and deal a new card to each hand
@@ -318,8 +346,8 @@ namespace SayedHa.Blackjack.Shared {
                 // note: recursion below
                 // return the result of playing both of these hands
                 var result = new List<Hand>();
-                result.AddRange(PlayHand(hand, dealerHand, participant, cards));
-                result.AddRange(PlayHand(newHand, dealerHand, participant, cards));
+                result.AddRange(await PlayHandAsync(hand, dealerHand, participant, cards, cancellationToken));
+                result.AddRange(await PlayHandAsync(newHand, dealerHand, participant, cards, cancellationToken));
                 return result;
             }
 
@@ -327,12 +355,12 @@ namespace SayedHa.Blackjack.Shared {
             int maxNumIterations = 20;
             int numIterations = 0;
             while (hand.Status != HandStatus.Closed && (numIterations++ < maxNumIterations)) {
-                PlayNextAction(nextAction.HandAction, hand, dealerHand, participant, cards);
+                await PlayNextActionAsync(nextAction.HandAction, hand, dealerHand, participant, cards, cancellationToken);
             }
 
             return new List<Hand> { hand };
         }
-        protected void PlayNextAction(HandAction nextAction, Hand hand, DealerHand dealerHand, Participant participant, CardDeck cards) {
+        protected async ValueTask PlayNextActionAsync(HandAction nextAction, Hand hand, DealerHand dealerHand, Participant participant, CardDeck cards, CancellationToken cancellationToken) {
             // next action at this point shouldn't be split.
             // splits should have already been taken care of at this point
             var isDealerHand = hand as DealerHand is object;
@@ -346,11 +374,11 @@ namespace SayedHa.Blackjack.Shared {
                     hand.ReceiveCard(cards.GetCardAndMoveNext()!);
                     CardReceived?.Invoke(this, new CardReceivedEventArgs(CurrentGame, !isDealerHand));
 
-                    var newNextAction = GetValidatedNextAction(participant, hand, dealerHand, isDealerHand);
+                    var newNextAction = await GetValidatedNextActionAsync(participant, hand, dealerHand, isDealerHand, cancellationToken);
 
                     NextActionSelected?.Invoke(this, new NextActionSelectedEventArgs(CurrentGame, hand, dealerHand, newNextAction.HandAction, isDealerHand));
                     // note: recursion below
-                    PlayNextAction(newNextAction.HandAction, hand, dealerHand, participant, cards);
+                    await PlayNextActionAsync(newNextAction.HandAction, hand, dealerHand, participant, cards, cancellationToken);
                     break;
                 case HandAction.Double:
                     var card = cards.GetCardAndMoveNext()!;

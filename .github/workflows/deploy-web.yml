@@ -1,0 +1,69 @@
+# Builds the Blazor WebAssembly app in src/SayedHa.Blackjack.Web and publishes it to GitHub Pages.
+# The site is static files; nothing runs on a server.
+name: Deploy web app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - '.github/workflows/deploy-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# one deployment at a time; a newer push waits instead of canceling a deployment in progress
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: src/global.json
+
+      # src/global.json selects Microsoft Testing Platform, so run dotnet test from src
+      - name: Test the web app
+        working-directory: src
+        run: dotnet test --project SayedHa.Blackjack.Web.Tests -c Release
+
+      - name: Publish
+        run: dotnet publish src/SayedHa.Blackjack.Web/SayedHa.Blackjack.Web.csproj -c Release -o publish
+
+      - name: Prepare for GitHub Pages
+        run: |
+          site=publish/wwwroot
+          repo="${GITHUB_REPOSITORY#*/}"
+          # the site is served from /<repository>/, not from the root of the domain
+          sed -i "s#<base href=\"/\" />#<base href=\"/${repo}/\" />#" "$site/index.html"
+          grep -q "<base href=\"/${repo}/\" />" "$site/index.html"
+          # the precompressed copies still have the old base href; GitHub Pages doesn't use them
+          rm -f "$site/index.html.br" "$site/index.html.gz"
+          # GitHub Pages serves 404.html for unknown paths; the app shows its own not-found page
+          cp "$site/index.html" "$site/404.html"
+          # keep Jekyll from skipping the _framework folder
+          touch "$site/.nojekyll"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: publish/wwwroot
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

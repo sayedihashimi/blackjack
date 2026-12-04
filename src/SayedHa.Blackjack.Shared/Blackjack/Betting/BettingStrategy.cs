@@ -24,6 +24,13 @@ namespace SayedHa.Blackjack.Shared.Betting {
 
         public abstract int GetNextBetAmount(Game game);
 
+        /// <summary>
+        /// The bet the game uses. By default it returns GetNextBetAmount right away; a strategy
+        /// that waits for input, such as a click in a web page, overrides this.
+        /// </summary>
+        public virtual ValueTask<int> GetNextBetAmountAsync(Game game, CancellationToken cancellationToken = default) =>
+            new(GetNextBetAmount(game));
+
         public static BettingStrategy CreateNewDefaultBettingStrategy(ILogger logger) {
             return CreateNewDefaultBettingStrategy(Bankroll.CreateNewDefaultBankroll(logger));
         }

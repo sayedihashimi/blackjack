@@ -1,0 +1,21 @@
+@* One card, drawn with CSS and the suit symbol. *@
+@if (FaceDown || Card is null) {
+    <div class="card card-back" role="img" aria-label="Face-down card"></div>
+}
+else {
+    <div class="card @(IsRed ? "card-red" : "card-black")" role="img" aria-label="@Label">
+        <span class="card-corner">@Rank<br />@Suit</span>
+        <span class="card-suit" aria-hidden="true">@Suit</span>
+        <span class="card-corner card-corner-bottom">@Rank<br />@Suit</span>
+    </div>
+}
+
+@code {
+    [Parameter] public Card? Card { get; set; }
+    [Parameter] public bool FaceDown { get; set; }
+
+    private bool IsRed => Card?.Suit is CardSuit.Heart or CardSuit.Diamond;
+    private string Rank => Card!.Number.GetFriendlyString();
+    private string Suit => Card!.Suit.GetFriendlyString(useSymbols: true);
+    private string Label => $"{Card!.Number} of {Card.Suit}s";
+}

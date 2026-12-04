@@ -1,0 +1,141 @@
+@* The table: the dealer, the player's hands, the controls for what the game waits for, and the stats. *@
+@implements IDisposable
+
+@if (Session.Error is not null) {
+    <div class="panel notice notice-error" role="alert">
+        <p>Something went wrong and the game stopped: @Session.Error.Message</p>
+        <button class="button" @onclick="OnNewSession">Start over</button>
+    </div>
+}
+else if (Session.Phase == TablePhase.Summary) {
+    <SessionSummaryView Summary="SessionSummary.From(Session)" ShowGuidance="Session.Settings.EnableHints" OnNewSession="OnNewSession" />
+}
+else {
+    <div class="table-layout">
+        <section class="felt" aria-label="Table">
+            <div class="seat">
+                <h2>Dealer</h2>
+                @if (DealerHand is not null) {
+                    <HandView Hand="DealerHand" IsDealer="true" HideFirstCard="Session.HideDealerHoleCard" />
+                }
+                else {
+                    <div class="hand hand-empty"></div>
+                }
+                @if (Session.Game.Status == GameStatus.DealerPlaying) {
+                    <p class="muted">Dealer playing</p>
+                }
+            </div>
+
+            <div class="seat">
+                <h2>You</h2>
+                @if (PlayerHands.Count > 0) {
+                    <div class="hands">
+                        @foreach (var hand in PlayerHands) {
+                            <HandView Hand="hand" ShowBet="true"
+                                      ShowResult="Session.Phase == TablePhase.RoundOver"
+                                      IsActive="Session.Phase == TablePhase.PlayerTurn && ReferenceEquals(hand, Session.ActiveHand) && PlayerHands.Count > 1" />
+                        }
+                    </div>
+                }
+                else {
+                    <div class="hand hand-empty"></div>
+                }
+            </div>
+
+            <div class="messages" aria-live="polite">
+                @foreach (var notice in Session.Notices) {
+                    <p class="notice">@notice</p>
+                }
+                @if (Session.LastWrongAction is { } wrong) {
+                    <div class="notice notice-hint">
+                        <p>Correct action is <strong>@wrong.CorrectAction.HandAction</strong>, you selected <strong>@wrong.NextActionSelected</strong>.</p>
+                        <p><em>@wrong.CorrectAction.Reason</em></p>
+                        <p>Try again.</p>
+                    </div>
+                }
+            </div>
+
+            <div class="controls">
+                @switch (Session.Phase) {
+                    case TablePhase.Betting:
+                        <p class="controls-label">Bet amount?</p>
+                        <div class="button-row">
+                            @foreach (var amount in Session.AvailableBets) {
+                                <button class="button chip" @onclick="() => Session.PlaceBet(amount)">@Money.Format(amount)</button>
+                            }
+                        </div>
+                        break;
+                    case TablePhase.PlayerTurn:
+                        <p class="controls-label">Select your next action.</p>
+                        <div class="button-row">
+                            @foreach (var action in Session.AvailableActions) {
+                                <button class="button button-action" @onclick="() => Session.ChooseAction(action)">@action</button>
+                            }
+                        </div>
+                        break;
+                    case TablePhase.RoundOver:
+                        @if (Session.IsOutOfMoney) {
+                            <p class="controls-label">You don't have enough money to continue.</p>
+                            <div class="button-row">
+                                <button class="button button-primary" @onclick="Session.ResetBankroll">Reset to @Money.Format(Session.Bankroll.InitialBankroll)</button>
+                                <button class="button" @onclick="Session.EndSession">End session</button>
+                            </div>
+                        }
+                        else {
+                            <p class="controls-label">Keep playing?</p>
+                            <div class="button-row">
+                                <button class="button button-primary" @onclick="Session.NextRound">Next hand</button>
+                                <button class="button" @onclick="Session.EndSession">End session</button>
+                            </div>
+                        }
+                        break;
+                }
+            </div>
+        </section>
+
+        <aside class="panel stats" aria-label="Stats">
+            <dl>
+                <dt>Number of decks</dt><dd>@Session.Settings.NumberOfDecks</dd>
+                <dt>Initial bankroll</dt><dd>@Money.Format(Session.Bankroll.InitialBankroll)</dd>
+                <dt>Current bankroll</dt>
+                <dd>@Money.Format(Session.Bankroll.DollarsRemaining) <span class="muted">(@Money.FormatChange(Session.Bankroll.DollarsRemaining - Session.Bankroll.InitialBankroll))</span></dd>
+                <dt>Running count</dt><dd>@_count.RunningCount</dd>
+                <dt>True count</dt><dd>@_count.TrueCount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)</dd>
+            </dl>
+            <label class="deck-label" for="remaining-deck">Remaining deck</label>
+            <meter id="remaining-deck" min="0" max="@Session.Game.Cards.GetTotalNumCards()" value="@Session.Game.Cards.GetNumRemainingCards()">
+                @Session.Game.Cards.GetNumRemainingCards() of @Session.Game.Cards.GetTotalNumCards()
+            </meter>
+            <p class="muted">@Session.Game.Cards.GetNumRemainingCards() of @Session.Game.Cards.GetTotalNumCards() cards left</p>
+        </aside>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public BlackjackSession Session { get; set; } = default!;
+    [Parameter] public EventCallback OnNewSession { get; set; }
+
+    private readonly CancellationTokenSource _stop = new();
+    private HiLoCount _count = new();
+
+    private Hand? DealerHand => Session.Game.Dealer.Hands.FirstOrDefault();
+    private List<Hand> PlayerHands => Session.Player.Hands;
+
+    protected override void OnInitialized() {
+        Session.Changed += OnSessionChanged;
+        _ = Session.RunAsync(_stop.Token);
+    }
+
+    protected override void OnParametersSet() => _count = Session.Count;
+
+    private void OnSessionChanged() {
+        _count = Session.Count;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() {
+        Session.Changed -= OnSessionChanged;
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+}

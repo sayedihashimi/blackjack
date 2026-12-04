@@ -1,0 +1,19 @@
+﻿@page "/"
+
+<PageTitle>Blackjack</PageTitle>
+
+<main class="page">
+    @if (_session is null) {
+        <SetupForm OnStart="Start" />
+    }
+    else {
+        @* a new key gives each session its own table component *@
+        <BlackjackTable @key="_session" Session="_session" OnNewSession="() => _session = null" />
+    }
+</main>
+
+@code {
+    private BlackjackSession? _session;
+
+    private void Start(TableSettings settings) => _session = new BlackjackSession(settings);
+}

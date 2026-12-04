@@ -1,0 +1,46 @@
+@* The questions blackjack play asks before the first hand. *@
+<form class="panel setup" @onsubmit="StartAsync" @onsubmit:preventDefault>
+    <h1>Blackjack</h1>
+    <p class="muted">Play blackjack in your browser. Nothing is saved, and there is no sign-in.</p>
+
+    <fieldset>
+        <legend>How many decks?</legend>
+        <div class="choices">
+            @foreach (var decks in TableSettings.DeckChoices) {
+                <label class="choice">
+                    <input type="radio" name="decks" checked="@(_decks == decks)" @onchange="() => _decks = decks" />
+                    <span>@decks</span>
+                </label>
+            }
+        </div>
+    </fieldset>
+
+    <fieldset>
+        <legend>Initial bankroll?</legend>
+        <div class="choices">
+            @foreach (var bankroll in TableSettings.BankrollChoices) {
+                <label class="choice">
+                    <input type="radio" name="bankroll" checked="@(_bankroll == bankroll)" @onchange="() => _bankroll = bankroll" />
+                    <span>@Money.Format(bankroll)</span>
+                </label>
+            }
+        </div>
+    </fieldset>
+
+    <label class="hints">
+        <input type="checkbox" @bind="_enableHints" />
+        <span>Enable hints <span class="muted">(you are told when a move doesn't follow basic strategy, and asked to try again)</span></span>
+    </label>
+
+    <button type="submit" class="button button-primary">Deal me in</button>
+</form>
+
+@code {
+    [Parameter] public EventCallback<TableSettings> OnStart { get; set; }
+
+    private int _decks = 6;
+    private int _bankroll = 1000;
+    private bool _enableHints;
+
+    private Task StartAsync() => OnStart.InvokeAsync(new TableSettings(_decks, _bankroll, _enableHints));
+}

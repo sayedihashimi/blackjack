@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <StaticWebAssetSpaFallbackEnabled>true</StaticWebAssetSpaFallbackEnabled>
+    <!-- amounts are formatted the same in every language (see Play/Money.cs), so the ICU culture data is not needed -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- trim unused code from every assembly, including Newtonsoft.Json and CompareNETObjects, which the shared library needs elsewhere but the game never calls -->
+    <TrimMode>full</TrimMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Gateway" Version="11.0.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SayedHa.Blackjack.Shared\SayedHa.Blackjack.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Blazor finds the components by reflection, so keep the app itself whole and trim only the libraries -->
+    <TrimmerRootAssembly Include="SayedHa.Blackjack.Web" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SayedHa.Blackjack.Web.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,39 @@
+@* The session summary that blackjack play shows at the end. *@
+<section class="panel summary" aria-labelledby="summary-title">
+    <h1 id="summary-title">Session summary</h1>
+    <table class="summary-table">
+        <tbody>
+            <tr><th scope="row">Initial bankroll</th><td>@Money.Format(Summary.InitialBankroll)</td></tr>
+            <tr><th scope="row">Final bankroll</th><td>@Money.Format(Summary.FinalBankroll) <span class="muted">(@Money.FormatChange(Summary.Difference))</span></td></tr>
+            <tr><th scope="row">Number of hands played</th><td>@Summary.HandsPlayed</td></tr>
+            <tr><th scope="row">Number of hands won</th><td>@Summary.HandsWon</td></tr>
+            <tr><th scope="row">Number of hands lost</th><td>@Summary.HandsLost</td></tr>
+            <tr><th scope="row">Number of pushes</th><td>@Summary.HandsPushed</td></tr>
+            <tr><th scope="row">Avg bet amount</th><td>@Money.Format(Summary.AverageBet)</td></tr>
+            @if (ShowGuidance) {
+                <tr><th scope="row">Number of wrong actions selected</th><td>@Summary.WrongActions</td></tr>
+            }
+        </tbody>
+    </table>
+
+    @if (ShowGuidance && Summary.WrongActionsByGuidance.Count > 0) {
+        <h2>Summary of errors</h2>
+        <table class="summary-table">
+            <thead><tr><th scope="col" class="number">Num times</th><th scope="col">Guidance</th></tr></thead>
+            <tbody>
+                @foreach (var item in Summary.WrongActionsByGuidance) {
+                    <tr><td class="number">@item.Value</td><td>@item.Key</td></tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <button class="button button-primary" @onclick="OnNewSession">Play again</button>
+    <p class="muted">This is an open source app, code is available at <a href="https://github.com/sayedihashimi/blackjack">github.com/sayedihashimi/blackjack</a>.</p>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public SessionSummary Summary { get; set; } = default!;
+    [Parameter] public bool ShowGuidance { get; set; }
+    [Parameter] public EventCallback OnNewSession { get; set; }
+}
