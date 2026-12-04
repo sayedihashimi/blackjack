@@ -14,7 +14,6 @@
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
 using SayedHa.Blackjack.Shared;
 using System.CommandLine;
-using System.CommandLine.Invocation;
 
 namespace SayedHa.Blackjack.Cli {
     public class AnalyzeCommand : CommandBase {
@@ -22,89 +21,97 @@ namespace SayedHa.Blackjack.Cli {
         public AnalyzeCommand(IReporter reporter) {
             _reporter = reporter;
         }
-        public override Command CreateCommand() =>
-            new Command(name: "analyze", description: "will perform analysis with the specified parameters") {
-                CommandHandler.Create<int,string, bool,bool, bool,string,bool>(async (numGamesToPlay, outputPath, enableConsoleLogger,enableFilelogger,enableMultiThread, blackjackPlayerSettingsFilepath, verbose) => {
-                    _reporter.EnableVerbose = verbose;
+        public override Command CreateCommand() {
+            var numGamesToPlayOption = OptionNumGamesToPlay();
+            var outputPathOption = OptionOutputPath();
+            var enableConsoleLoggerOption = OptionEnableConsoleLogger();
+            var enableFileLoggerOption = OptionEnableFileLogger();
+            var enableMultiThreadOption = OptionEnableMultiThread();
+            var blackjackPlayerSettingsFilepathOption = OptionBlackjackPlayerSettingsFilePath();
+            var verboseOption = OptionVerbose();
 
-                    if(EnableVerbose) {
-                        _reporter.WriteLine(string.Empty);
-                        _reporter.WriteLine($"numGamesToPlay: {numGamesToPlay}");
-                        _reporter.WriteLine($"outputPath: {outputPath}");
-                        _reporter.WriteLine($"enableConsoleLogger: {enableConsoleLogger}");
-                        _reporter.WriteLine($"enableFilelogger: {enableFilelogger}");
-                        _reporter.WriteLine($"enableMultiThread: {enableMultiThread}");
-                        _reporter.WriteLine($"blackjackPlayerSettingsFilepath: {blackjackPlayerSettingsFilepath}");
-                        _reporter.WriteLine($"verbose: {verbose}");
-                        _reporter.WriteVerbose("verbose message here");
-                        _reporter.WriteLine(string.Empty);
-                    }
-
-                    var analyzer = new Analyzer {
-                        NumGamesToPlay = numGamesToPlay,
-                        OutputPath = outputPath,
-                        EnableConsoleLogger = enableConsoleLogger,
-                        EnableFileLogger = enableFilelogger,
-                        EnableMultiThread = enableMultiThread,
-                        PathToBlackjackSettingsFile = blackjackPlayerSettingsFilepath
-                    };
-                    await analyzer.AnalyzeAsync();
-
-                }),
-                OptionNumGamesToPlay(),
-                OptionOutputPath(),
-                OptionEnableConsoleLogger(),
-                OptionEnableFileLogger(),
-                OptionEnableMultiThread(),
-                OptionBlackjackPlayerSettingsFilePath(),
-                OptionVerbose(),
+            var command = new Command(name: "analyze", description: "will perform analysis with the specified parameters") {
+                numGamesToPlayOption,
+                outputPathOption,
+                enableConsoleLoggerOption,
+                enableFileLoggerOption,
+                enableMultiThreadOption,
+                blackjackPlayerSettingsFilepathOption,
+                verboseOption,
             };
+            command.SetAction(parseResult => AnalyzeAsync(
+                parseResult.GetValue(numGamesToPlayOption),
+                parseResult.GetValue(outputPathOption),
+                parseResult.GetValue(enableConsoleLoggerOption),
+                parseResult.GetValue(enableFileLoggerOption),
+                parseResult.GetValue(enableMultiThreadOption),
+                parseResult.GetValue(blackjackPlayerSettingsFilepathOption),
+                parseResult.GetValue(verboseOption)));
+            return command;
+        }
+
+        private async Task AnalyzeAsync(int numGamesToPlay, string outputPath, bool enableConsoleLogger, bool enableFilelogger, bool enableMultiThread, string blackjackPlayerSettingsFilepath, bool verbose) {
+            _reporter.EnableVerbose = verbose;
+
+            if(EnableVerbose) {
+                _reporter.WriteLine(string.Empty);
+                _reporter.WriteLine($"numGamesToPlay: {numGamesToPlay}");
+                _reporter.WriteLine($"outputPath: {outputPath}");
+                _reporter.WriteLine($"enableConsoleLogger: {enableConsoleLogger}");
+                _reporter.WriteLine($"enableFilelogger: {enableFilelogger}");
+                _reporter.WriteLine($"enableMultiThread: {enableMultiThread}");
+                _reporter.WriteLine($"blackjackPlayerSettingsFilepath: {blackjackPlayerSettingsFilepath}");
+                _reporter.WriteLine($"verbose: {verbose}");
+                _reporter.WriteVerbose("verbose message here");
+                _reporter.WriteLine(string.Empty);
+            }
+
+            var analyzer = new Analyzer {
+                NumGamesToPlay = numGamesToPlay,
+                OutputPath = outputPath,
+                EnableConsoleLogger = enableConsoleLogger,
+                EnableFileLogger = enableFilelogger,
+                EnableMultiThread = enableMultiThread,
+                PathToBlackjackSettingsFile = blackjackPlayerSettingsFilepath
+            };
+            await analyzer.AnalyzeAsync();
+        }
         // usage
         // [numGamesToPlay] [outputPath] [enableConsoleLogger] [enableFileLogger] [enableMultiThread] [blackjackPlayerSettingsFilepath] [verbose]
 
-        protected Option OptionNumGamesToPlay() {
-            var opt = new Option(new string[] { "--numGamesToPlay" }, "number of games to play") {
-                Argument = new Argument<string>(name: "numGamesToPlay")
-            };
-            opt.Argument.SetDefaultValue("10");
-            return opt;
-        }
-
-        protected Option OptionOutputPath() =>
-            new Option(new string[] { "--outputPath" }, "output path, folder path for where files will be written") {
-                Argument = new Argument<string>(name: "outputPath")
+        protected Option<int> OptionNumGamesToPlay() =>
+            new Option<int>("--numGamesToPlay") {
+                Description = "number of games to play",
+                DefaultValueFactory = _ => 10
             };
 
-        protected Option OptionEnableConsoleLogger() {
-            var opt = new Option(new string[] { "--enableConsoleLogger" }, "Option to enable or disable the console logger.") {
-                Argument = new Argument<bool>(name: "enableConsoleLogger")
+        protected Option<string> OptionOutputPath() =>
+            new Option<string>("--outputPath") {
+                Description = "output path, folder path for where files will be written"
             };
-            opt.Argument.SetDefaultValue(true);
-            return opt;
-        }
 
-        protected Option OptionEnableFileLogger() {
-            var opt =  new Option(new string[] { "--enableFileLogger" }, "Option to enable file logger, the outputPath parameter must be passed for log files") {
-                Argument = new Argument<bool>(name: "enableFileLogger")
+        protected Option<bool> OptionEnableConsoleLogger() =>
+            new Option<bool>("--enableConsoleLogger") {
+                Description = "Option to enable or disable the console logger.",
+                DefaultValueFactory = _ => true
             };
-            opt.Argument.SetDefaultValue("true");
-            return opt;
-        }
 
-        protected Option OptionEnableMultiThread() {
-            var opt = new Option(new string[] { "--enableMultiThread" }, "Option to enable multi threading. When running many different strategies multi-threading may improve the perf.") {
-                Argument = new Argument<bool>(name: "enableMultiThread")
+        protected Option<bool> OptionEnableFileLogger() =>
+            new Option<bool>("--enableFileLogger") {
+                Description = "Option to enable file logger, the outputPath parameter must be passed for log files",
+                DefaultValueFactory = _ => true
             };
-            opt.Argument.SetDefaultValue(false);
-            return opt;
-        }
 
-        protected Option OptionBlackjackPlayerSettingsFilePath() {
-            var opt = new Option<string>(new string[] { "--blackjackPlayerSettingsFilepath" }, "Path to json file with settings for the blackjack player") {
-                Argument = new Argument<string>(name: "blackjackPlayerSettingsFilepath")
+        protected Option<bool> OptionEnableMultiThread() =>
+            new Option<bool>("--enableMultiThread") {
+                Description = "Option to enable multi threading. When running many different strategies multi-threading may improve the perf.",
+                DefaultValueFactory = _ => false
             };
-            return opt;
-        }
+
+        protected Option<string> OptionBlackjackPlayerSettingsFilePath() =>
+            new Option<string>("--blackjackPlayerSettingsFilepath") {
+                Description = "Path to json file with settings for the blackjack player"
+            };
 
         //protected Option OptionBetAmount() {
         //    var opt = new Option(new string[] { "--betAmount" }, "Base bet amount in dollars") {

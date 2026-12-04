@@ -14,11 +14,8 @@
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
 using SayedHa.Blackjack.Shared.Roulette;
 using System.CommandLine;
-using System.CommandLine.Invocation;
-using System.CommandLine.Parsing;
 using System.Diagnostics;
 using System.Drawing;
-using static System.CommandLine.Help.DefaultHelpText;
 
 namespace SayedHa.Roulette.Cli {
     public class SimulateCommand : CommandBase {
@@ -29,27 +26,65 @@ namespace SayedHa.Roulette.Cli {
             _reporter = reporter;
             _gameSettingsFile = gameSettingsFile;
         }
-        public override Command CreateCommand() =>
-            new Command(name: "simulate", description: "This can be used to simulate a large number of spins on a roulette wheel and play using various method. Reports will be generated in the output folder.") {
-                CommandHandler.Create<SimulateCommandOptions>(ExecuteSimulateAsync),
-                OptionOutputPath(),
-                OptionFilenamePrefix(),
-                OptionSettingsFilePath(),
-                OptionNumberOfSpins(),
-                OptionRouletteType(),
-                OptionEnableCsvOutput(),
-                OptionEnableNumberDetails(),
-                OptionEnableConsoleLogger(),
-                OptionEnableMartingale(),
-                OptionEnableBondMartingale(),
-                OptionEnableGreen(),
-                OptionStopWhenBankrupt(),
-                OptionInitialBankroll(),
-                OptionMinimumBet(),
-                OptionMaximumBet(),
-                OptionAllowNegativeBankroll(),
-                OptionVerbose()
+        public override Command CreateCommand() {
+            var outputPath = OptionOutputPath();
+            var filenamePrefix = OptionFilenamePrefix();
+            var settingsFilePath = OptionSettingsFilePath();
+            var numberOfSpins = OptionNumberOfSpins();
+            var rouletteType = OptionRouletteType();
+            var enableCsvOutput = OptionEnableCsvOutput();
+            var enableNumberDetails = OptionEnableNumberDetails();
+            var enableConsoleLogger = OptionEnableConsoleLogger();
+            var enableMartingale = OptionEnableMartingale();
+            var enableBondMartingale = OptionEnableBondMartingale();
+            var enableGreen = OptionEnableGreen();
+            var stopWhenBankrupt = OptionStopWhenBankrupt();
+            var initialBankroll = OptionInitialBankroll();
+            var minimumBet = OptionMinimumBet();
+            var maximumBet = OptionMaximumBet();
+            var allowNegativeBankroll = OptionAllowNegativeBankroll();
+            var verbose = OptionVerbose();
+
+            var command = new Command(name: "simulate", description: "This can be used to simulate a large number of spins on a roulette wheel and play using various method. Reports will be generated in the output folder.") {
+                outputPath,
+                filenamePrefix,
+                settingsFilePath,
+                numberOfSpins,
+                rouletteType,
+                enableCsvOutput,
+                enableNumberDetails,
+                enableConsoleLogger,
+                enableMartingale,
+                enableBondMartingale,
+                enableGreen,
+                stopWhenBankrupt,
+                initialBankroll,
+                minimumBet,
+                maximumBet,
+                allowNegativeBankroll,
+                verbose
             };
+            command.SetAction(parseResult => ExecuteSimulateAsync(new SimulateCommandOptions {
+                OutputPath = parseResult.GetValue(outputPath),
+                FilenamePrefix = parseResult.GetValue(filenamePrefix),
+                SettingsFilePath = parseResult.GetValue(settingsFilePath),
+                NumberOfSpins = GetValueIfPassed(parseResult, numberOfSpins),
+                RouletteType = parseResult.GetValue(rouletteType),
+                EnableCsvOutput = GetValueIfPassed(parseResult, enableCsvOutput),
+                EnableNumberDetails = GetValueIfPassed(parseResult, enableNumberDetails),
+                EnableConsoleLogger = GetValueIfPassed(parseResult, enableConsoleLogger),
+                EnableMartingale = GetValueIfPassed(parseResult, enableMartingale),
+                EnableBondMartingale = GetValueIfPassed(parseResult, enableBondMartingale),
+                EnableGreen = GetValueIfPassed(parseResult, enableGreen),
+                EnableStopWhenBankrupt = GetValueIfPassed(parseResult, stopWhenBankrupt),
+                InitialBankroll = parseResult.GetValue(initialBankroll),
+                MinimumBet = GetValueIfPassed(parseResult, minimumBet),
+                MaximumBet = GetValueIfPassed(parseResult, maximumBet),
+                AllowNegativeBankroll = GetValueIfPassed(parseResult, allowNegativeBankroll),
+                Verbose = parseResult.GetValue(verbose),
+            }));
+            return command;
+        }
 
         private async Task ExecuteSimulateAsync(SimulateCommandOptions options) {
             _reporter.EnableVerbose = options.Verbose;
@@ -158,83 +193,76 @@ namespace SayedHa.Roulette.Cli {
             public bool Verbose { get; internal set; }
         }
 
-        protected Option OptionSettingsFilePath() =>
-        new Option(new string[] { "--settings-file-path" }, "Path to the roulette settings file (JSON) to configure how to play.") {
-            Argument = new Argument<string>(name: "settings-file-path")
-        };
-        protected Option OptionNumberOfSpins() {
-            var arg = new Argument<int>(name: "number-of-spins");
-            arg.SetDefaultValue(10001);
-            var opt = new Option(new string[] { "--number-of-spins" },
-                "Number of spins of the roulette wheel. Default is 10001") {
-                Argument = new Argument<int>(name: "number-of-spins")
+        protected Option<string> OptionSettingsFilePath() =>
+            new Option<string>("--settings-file-path") {
+                Description = "Path to the roulette settings file (JSON) to configure how to play."
             };
-
+        protected Option<int> OptionNumberOfSpins() =>
+            new Option<int>("--number-of-spins") {
+                Description = "Number of spins of the roulette wheel. Default is 10001"
+            };
+        protected Option<RouletteType> OptionRouletteType() {
+            var opt = new Option<RouletteType>("--roulette-type") {
+                Description = $"Sets the roulette type, values include 'American' and 'European', default is {RouletteType.American}",
+                DefaultValueFactory = _ => RouletteType.American
+            };
+            opt.AcceptOnlyFromAmong(RouletteType.American.ToString(), RouletteType.European.ToString());
             return opt;
         }
-        protected Option OptionRouletteType() =>
-            new Option<RouletteType>(new string[] { "--roulette-type" },
-                $"Sets the roulette type, values include 'American' and 'European', default is {RouletteType.American}") {
-                Argument = new Argument<RouletteType>(
-                    name: "roulette-type",
-                    getDefaultValue: () => RouletteType.American).
-                FromAmong(RouletteType.American.ToString(), RouletteType.European.ToString())
+        protected Option<bool> OptionEnableCsvOutput() =>
+            new Option<bool>("--enable-csv-output") {
+                Description = "Enables output of a .csv file with all the spins."
             };
-        protected Option OptionEnableCsvOutput() =>
-            new Option(new string[] { "--enable-csv-output" }, "Enables output of a .csv file with all the spins.") {
-                Argument = new Argument<bool>("enable-csv-output")
+        protected Option<bool> OptionEnableNumberDetails() =>
+            new Option<bool>("--enable-number-details") {
+                Description = "Details on each individual number (cell) will be written to a file."
             };
-        protected Option OptionEnableNumberDetails() =>
-            new Option(new string[] { "--enable-number-details" }, "Details on each individual number (cell) will be written to a file.") {
-                Argument = new Argument<bool>("enable-number-details")
+        protected Option<bool> OptionEnableMartingale() =>
+            new Option<bool>("--enable-martingale") {
+                Description = "Enables martingale play style simulation."
             };
-        protected Option OptionEnableMartingale() =>
-            new Option(new string[] { "--enable-martingale" }, "Enables martingale play style simulation.") {
-                Argument = new Argument<bool>("enable-martingale")
+        protected Option<bool> OptionEnableBondMartingale() =>
+            new Option<bool>("--enable-bond-martingale") {
+                Description = "Enables Bond martingale play style simulation."
             };
-        protected Option OptionEnableBondMartingale() =>
-            new Option(new string[] { "--enable-bond-martingale" }, "Enables Bond martingale play style simulation.") {
-                Argument = new Argument<bool>("enable-bond-martingale")
+        protected Option<bool> OptionEnableGreen() =>
+            new Option<bool>("--enable-green") {
+                Description = "Enables playing on green cells only."
             };
-        protected Option OptionEnableGreen() =>
-            new Option(new string[] { "--enable-green" }, "Enables playing on green cells only.") {
-                Argument = new Argument<bool>("enable-green")
+        protected Option<bool> OptionEnableConsoleLogger() =>
+            new Option<bool>("--enable-console-logger") {
+                Description = "When enabled will log every spin to the console. Enabling this will significantly slow down the play time."
             };
-        protected Option OptionEnableConsoleLogger() =>
-            new Option(new string[] { "--enable-console-logger" }, "When enabled will log every spin to the console. Enabling this will significantly slow down the play time.") {
-                Argument = new Argument<bool>("enable-console-logger")
-            };
-        protected Option OptionStopWhenBankrupt() =>
-            new Option(new string[] { "--enable-stop-when-bankrupt" }, "When enabled the play will end when the bankroll goes to zero.") {
-                Argument = new Argument<bool>("enable-stop-when-bankrupt")
+        protected Option<bool> OptionStopWhenBankrupt() =>
+            new Option<bool>("--enable-stop-when-bankrupt") {
+                Description = "When enabled the play will end when the bankroll goes to zero."
             };
         // TODO: args to add: rollup-num-games,
-        protected Option OptionOutputPath() =>
-            new Option(new string[] { "--output-path" },
-                $"Path to folder where the results should be written. Default is the current directory.") {
-                Argument = new Argument<string>(
-                    name: "output-path",
-                    getDefaultValue: () => Path.GetFullPath(Directory.GetCurrentDirectory()))
+        protected Option<string> OptionOutputPath() =>
+            new Option<string>("--output-path") {
+                Description = "Path to folder where the results should be written. Default is the current directory.",
+                DefaultValueFactory = _ => Path.GetFullPath(Directory.GetCurrentDirectory())
             };
-        protected Option OptionFilenamePrefix() =>
-            new Option(new string[] { "--filename-prefix" }, "Prefix for all the files that are generated when the simulation is executed.") {
-                Argument = new Argument<string>(name: "filename-prefix")
+        protected Option<string> OptionFilenamePrefix() =>
+            new Option<string>("--filename-prefix") {
+                Description = "Prefix for all the files that are generated when the simulation is executed."
             };
-        protected Option OptionInitialBankroll() =>
-            new Option(new string[] { "--initial-bankroll" }, "The initial bankroll that the player has when starting the simulation.") {
-                Argument = new Argument<long>(name: "initial-bankroll", getDefaultValue: () => 10000)
+        protected Option<long> OptionInitialBankroll() =>
+            new Option<long>("--initial-bankroll") {
+                Description = "The initial bankroll that the player has when starting the simulation.",
+                DefaultValueFactory = _ => 10000
             };
-        protected Option OptionMinimumBet() =>
-            new Option(new[] { "--minimum-bet" }, "Minimum bet on each spin.") {
-                Argument = new Argument<int>(name: "minimum-bet")
+        protected Option<int> OptionMinimumBet() =>
+            new Option<int>("--minimum-bet") {
+                Description = "Minimum bet on each spin."
             };
-        protected Option OptionMaximumBet() =>
-            new Option(new[] { "--maximum-bet" }, "Maximum bet on each spin.") {
-                Argument = new Argument<long>(name: "maximum-bet")
+        protected Option<long> OptionMaximumBet() =>
+            new Option<long>("--maximum-bet") {
+                Description = "Maximum bet on each spin."
             };
-        protected Option OptionAllowNegativeBankroll() =>
-            new Option(new[] { "--allow-negative-bankroll" }, "When enabled a negative bankroll will be allowed, otherwise the game will end when the bankroll gets to zero.") {
-                Argument = new Argument<bool>(name: "allow-negative-bankroll")
+        protected Option<bool> OptionAllowNegativeBankroll() =>
+            new Option<bool>("--allow-negative-bankroll") {
+                Description = "When enabled a negative bankroll will be allowed, otherwise the game will end when the bankroll gets to zero."
             };
 
         private readonly string _rouletteText = @"

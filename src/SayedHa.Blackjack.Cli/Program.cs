@@ -49,4 +49,4 @@ ConfigureServices(_services);
 using var serviceProvider = _services.BuildServiceProvider();
 
 // start the app
-await serviceProvider.GetService<BlackjackProgram>().Execute(args);
+return await serviceProvider.GetService<BlackjackProgram>().Execute(args);

@@ -17,7 +17,6 @@ using SayedHa.Blackjack.Shared;
 using SayedHa.Blackjack.Shared.Blackjack;
 using Spectre.Console;
 using System.CommandLine;
-using System.CommandLine.Invocation;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection.Metadata;
@@ -41,11 +40,16 @@ namespace SayedHa.Blackjack.Cli {
             _appSettings = appSettings;
         }
 
-        public override Command CreateCommand() =>
-            new Command(name: "play", description: "Play blackjack") {
-                CommandHandler.Create<PlayCommandOptions>(HandlePlayCommand),
-                OptionVerbose()
+        public override Command CreateCommand() {
+            var verbose = OptionVerbose();
+            var command = new Command(name: "play", description: "Play blackjack") {
+                verbose
             };
+            command.SetAction(parseResult => HandlePlayCommand(new PlayCommandOptions {
+                Verbose = parseResult.GetValue(verbose)
+            }));
+            return command;
+        }
 
         private async Task HandlePlayCommand(PlayCommandOptions options) {
             if (AnsiConsole.Confirm("Blackjack: Ready to get started?")) {

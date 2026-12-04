@@ -15,12 +15,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using SayedHa.Blackjack.Shared.Roulette;
 using System.CommandLine;
-using System.CommandLine.Builder;
-using System.CommandLine.Parsing;
 
 namespace SayedHa.Roulette.Cli {
     public class RouletteCliProgram {
-        private Parser _parser;
         private ServiceCollection _services;
         private ServiceProvider _serviceProvider;
 
@@ -39,19 +36,16 @@ namespace SayedHa.Roulette.Cli {
                                 .BuildServiceProvider();
         }
         public async Task<int> Execute(string[] args) {
-            _parser = new CommandLineBuilder()
-                        .AddCommand(
-                            new SimulateCommand(
-                                GetFromServices<IReporter>(), 
-                                GetFromServices<IDefaultGameSettingsFile>()).CreateCommand())
-                        .AddCommand(
-                            new ConfigCommand(
-                                GetFromServices<IReporter>(),
-                                GetFromServices<IDefaultGameSettingsFile>()).CreateCommand())
-                        .UseDefaults()
-                        .Build();
+            var rootCommand = new RootCommand {
+                new SimulateCommand(
+                    GetFromServices<IReporter>(),
+                    GetFromServices<IDefaultGameSettingsFile>()).CreateCommand(),
+                new ConfigCommand(
+                    GetFromServices<IReporter>(),
+                    GetFromServices<IDefaultGameSettingsFile>()).CreateCommand()
+            };
 
-            return await _parser.InvokeAsync(args);
+            return await rootCommand.Parse(args).InvokeAsync();
         }
         private void RegisterServices() {
             _services = new ServiceCollection();

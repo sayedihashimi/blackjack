@@ -80,7 +80,7 @@ namespace SayedHa.Blackjack.Tests {
             Assert.NotEqual(0, exitCode);
         }
 
-        [Fact(Skip = "Bug: --numGamesToPlay is declared as a string, so 'lots' is accepted and the analyzer plays 0 games with exit code 0.")]
+        [Fact]
         public async Task Test_Analyze_RejectsNonNumericGameCount() {
             var (exitCode, _) = await RunAsync("analyze", "--numGamesToPlay", "lots", "--enableConsoleLogger", "false");
 

@@ -17,7 +17,6 @@ using SayedHa.Blackjack.Shared.Roulette;
 using System;
 using System.Collections.Generic;
 using System.CommandLine;
-using System.CommandLine.Invocation;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
@@ -36,119 +35,152 @@ namespace SayedHa.Roulette.Cli {
             _defaultGameSettingsFile = defaultGameSettingsFile;
         }
 
-        public override Command CreateCommand() =>
-            new Command(name: "config", description: "enables you to set config settings that will be persisted in a temp file") {
-                // TODO: revisit how this is implemented, currently all settings are set
-                //       better would be to only apply the changes to values that are passed in.
-                CommandHandler.Create<ConfigCommandArgs>(async (config) => {
-                    var settings = await _defaultGameSettingsFile.GetOrCreateGameSettingsFileAsync();
-                    // only set properties which have a non-null value
-                    if(config.rouletteType != null) {
-                        if(!Enum.TryParse(config.rouletteType,out RouletteType rouletteTypeConverted)) {
-                            throw new ArgumentOutOfRangeException(nameof(config.rouletteType));
-                        }
-                        settings.RouletteType = rouletteTypeConverted;
-                    }
-                    settings.InitialBankroll = config.initialBankroll ?? settings.InitialBankroll;
-                    settings.NumberOfSpins = config.numSpins ?? settings.NumberOfSpins;
-                    settings.StopWhenBankrupt = config.stopWhenBankrupt ?? settings.StopWhenBankrupt;
-                    settings.EnableNumberDetails = config.enableReportNumberDetails ?? settings.EnableNumberDetails;
-                    settings.EnableMartingale = config.enablePlayerMartingale ?? settings.EnableMartingale;
-                    settings.EnableBondMartingale = config.enablePlayerBondMartingale ?? settings.EnableBondMartingale;
-                    settings.EnableGreen = config.enablePlayerGreen ?? settings.EnableGreen;
-                    settings.EnableConsoleLogger = config.enableConsoleLogger ?? settings.EnableConsoleLogger;
-                    settings.EnableCsvFileOutput = config.enableCsvFileOutput ?? settings.EnableCsvFileOutput;
+        public override Command CreateCommand() {
+            var rouletteType = OptionRouletteType();
+            var initialBankroll = OptionInitialBankroll();
+            var numSpins = OptionNumberOfSpins();
+            var minBet = OptionMinBet();
+            var maxBet = OptionMaxBet();
+            var stopWhenBankrupt = OptionStopWhenBankrupt();
+            var enableReportNumberDetails = EnableReportNumberDetails();
+            var enablePlayerMartingale = EnablePlayerMartingale();
+            var enablePlayerBondMartingale = EnablePlayerBondMartingale();
+            var enablePlayerGreen = EnablePlayerGreen();
+            var enableConsoleLogger = EnableConsoleLogger();
+            var enableCsvFileOutput = EnableCsvFileOutput();
+            var printSettings = OptionPrintSettings();
+            var verbose = OptionVerbose();
 
-                    // save the settings now
-                    await _defaultGameSettingsFile.SaveGameSettingsConfigAsync(settings);
-
-                    var wasSettingPassed = config.initialBankroll == null && config.numSpins == null && config.stopWhenBankrupt == null && config.enableReportNumberDetails == null &&
-                                            config.enablePlayerMartingale == null && config.enablePlayerBondMartingale == null && config.enablePlayerGreen == null &&
-                                            config.enableConsoleLogger == null && config.enableCsvFileOutput == null;
-                    if (wasSettingPassed) {
-                        _reporter.WriteLine($"settings saved");
-                    }
-
-                    if (config.printSettings != null && (bool)config.printSettings) {
-                        _reporter.WriteLine($"settings:\n{new GameSettingsFactory().GetJsonFor(settings)}");
-                    }
-
-                }),
-                OptionRouletteType(),
-                OptionInitialBankroll(),
-                OptionNumberOfSpins(),
-                OptionMinBet(),
-                OptionMaxBet(),
-                OptionStopWhenBankrupt(),
-                EnableReportNumberDetails(),
-                EnablePlayerMartingale(),
-                EnablePlayerBondMartingale(),
-                EnablePlayerGreen(),
-                EnableConsoleLogger(),
-                EnableCsvFileOutput(),
-                OptionPrintSettings(),
-                OptionVerbose(),
+            var command = new Command(name: "config", description: "enables you to set config settings that will be persisted in a temp file") {
+                rouletteType,
+                initialBankroll,
+                numSpins,
+                minBet,
+                maxBet,
+                stopWhenBankrupt,
+                enableReportNumberDetails,
+                enablePlayerMartingale,
+                enablePlayerBondMartingale,
+                enablePlayerGreen,
+                enableConsoleLogger,
+                enableCsvFileOutput,
+                printSettings,
+                verbose,
             };
+            command.SetAction(parseResult => SaveConfigAsync(new ConfigCommandArgs {
+                rouletteType = parseResult.GetValue(rouletteType),
+                initialBankroll = parseResult.GetValue(initialBankroll),
+                numSpins = parseResult.GetValue(numSpins),
+                minBet = parseResult.GetValue(minBet),
+                maxBet = GetValueIfPassed(parseResult, maxBet),
+                stopWhenBankrupt = GetValueIfPassed(parseResult, stopWhenBankrupt),
+                enableReportNumberDetails = GetValueIfPassed(parseResult, enableReportNumberDetails),
+                enablePlayerMartingale = GetValueIfPassed(parseResult, enablePlayerMartingale),
+                enablePlayerBondMartingale = GetValueIfPassed(parseResult, enablePlayerBondMartingale),
+                enablePlayerGreen = GetValueIfPassed(parseResult, enablePlayerGreen),
+                enableConsoleLogger = GetValueIfPassed(parseResult, enableConsoleLogger),
+                enableCsvFileOutput = GetValueIfPassed(parseResult, enableCsvFileOutput),
+                printSettings = GetValueIfPassed(parseResult, printSettings),
+                verbose = GetValueIfPassed(parseResult, verbose),
+            }));
+            return command;
+        }
 
-        public Option OptionNumberOfSpins() =>
-            new Option(new string[] { "--numSpins" }, "number of spins") {
-                Argument = new Argument<int>(name:"numSpins", getDefaultValue:()=>10000)
-            };
-        public Option OptionInitialBankroll() =>
-            new Option(new string[] { "--initialBankroll" }, "initial bankroll (amount of money to play)") {
-                Argument = new Argument<long>(name: "initialBankroll", getDefaultValue: () => 3000)
-            };
-        // Option with a default value, and the value needs to be selected from a listed of allowed values.
-        public Option OptionRouletteType() {
-            var opt = new Option(new String[] { "--rouletteType" }) {
-                Argument = new Argument<string>(name: "rouletteType")
-            };
+        // TODO: revisit how this is implemented, currently all settings are set
+        //       better would be to only apply the changes to values that are passed in.
+        private async Task SaveConfigAsync(ConfigCommandArgs config) {
+            var settings = await _defaultGameSettingsFile.GetOrCreateGameSettingsFileAsync();
+            // only set properties which have a non-null value
+            if(config.rouletteType != null) {
+                if(!Enum.TryParse(config.rouletteType,out RouletteType rouletteTypeConverted)) {
+                    throw new ArgumentOutOfRangeException(nameof(config.rouletteType));
+                }
+                settings.RouletteType = rouletteTypeConverted;
+            }
+            settings.InitialBankroll = config.initialBankroll ?? settings.InitialBankroll;
+            settings.NumberOfSpins = config.numSpins ?? settings.NumberOfSpins;
+            settings.StopWhenBankrupt = config.stopWhenBankrupt ?? settings.StopWhenBankrupt;
+            settings.EnableNumberDetails = config.enableReportNumberDetails ?? settings.EnableNumberDetails;
+            settings.EnableMartingale = config.enablePlayerMartingale ?? settings.EnableMartingale;
+            settings.EnableBondMartingale = config.enablePlayerBondMartingale ?? settings.EnableBondMartingale;
+            settings.EnableGreen = config.enablePlayerGreen ?? settings.EnableGreen;
+            settings.EnableConsoleLogger = config.enableConsoleLogger ?? settings.EnableConsoleLogger;
+            settings.EnableCsvFileOutput = config.enableCsvFileOutput ?? settings.EnableCsvFileOutput;
 
-            opt.Argument.FromAmong(new string[] { "American", "European" });
+            // save the settings now
+            await _defaultGameSettingsFile.SaveGameSettingsConfigAsync(settings);
 
+            var wasSettingPassed = config.initialBankroll == null && config.numSpins == null && config.stopWhenBankrupt == null && config.enableReportNumberDetails == null &&
+                                    config.enablePlayerMartingale == null && config.enablePlayerBondMartingale == null && config.enablePlayerGreen == null &&
+                                    config.enableConsoleLogger == null && config.enableCsvFileOutput == null;
+            if (wasSettingPassed) {
+                _reporter.WriteLine($"settings saved");
+            }
+
+            if (config.printSettings != null && (bool)config.printSettings) {
+                _reporter.WriteLine($"settings:\n{new GameSettingsFactory().GetJsonFor(settings)}");
+            }
+
+        }
+
+        public Option<int> OptionNumberOfSpins() =>
+            new Option<int>("--numSpins") {
+                Description = "number of spins",
+                DefaultValueFactory = _ => 10000
+            };
+        public Option<long> OptionInitialBankroll() =>
+            new Option<long>("--initialBankroll") {
+                Description = "initial bankroll (amount of money to play)",
+                DefaultValueFactory = _ => 3000
+            };
+        // Option with a value that needs to be selected from a list of allowed values.
+        public Option<string> OptionRouletteType() {
+            var opt = new Option<string>("--rouletteType");
+            opt.AcceptOnlyFromAmong("American", "European");
             return opt;
         }
-        public Option OptionMinBet() =>
-            new Option(new string[] { "--minBet" }) {
-                Argument = new Argument<int>(name: "minBet", description: "minimum bet for the table", getDefaultValue: () => 5)
+        public Option<int> OptionMinBet() =>
+            new Option<int>("--minBet") {
+                Description = "minimum bet for the table",
+                DefaultValueFactory = _ => 5
             };
 
-        public Option OptionMaxBet() =>
-            new Option(new string[] { "--maxBet" }) {
-                Argument = new Argument<int>(name:"maxBet",description:"maximum bet for the table")
+        public Option<int> OptionMaxBet() =>
+            new Option<int>("--maxBet") {
+                Description = "maximum bet for the table"
             };
-        public Option OptionStopWhenBankrupt() =>
-            new Option(new string[] { "--stopWhenBankrupt" }) {
-                Argument = new Argument<bool>(name: "stopWhenBankrupt", description: "stop when the bankroll gets to zero")
+        public Option<bool> OptionStopWhenBankrupt() =>
+            new Option<bool>("--stopWhenBankrupt") {
+                Description = "stop when the bankroll gets to zero"
             };
-        public Option EnableReportNumberDetails() =>
-            new Option(new string[] { "--enableReportNumberDetails" }) {
-                Argument = new Argument<bool>(name: "enableReportNumberDetails", description: "if true number details will be include when executed")
+        public Option<bool> EnableReportNumberDetails() =>
+            new Option<bool>("--enableReportNumberDetails") {
+                Description = "if true number details will be include when executed"
             };
-        public Option EnablePlayerMartingale() =>
-            new Option(new string[] { "--enablePlayerMartingale" }) {
-                Argument = new Argument<bool>(name: "enablePlayerMartingale", description:"sets the default value if the martingale player will be used")
+        public Option<bool> EnablePlayerMartingale() =>
+            new Option<bool>("--enablePlayerMartingale") {
+                Description = "sets the default value if the martingale player will be used"
             };
-        public Option EnablePlayerBondMartingale() =>
-            new Option(new string[] { "--enablePlayerBondMartingale" }) {
-                Argument = new Argument<bool>(name:"enablePlayerBondMartingale",description:"sets the default value if the bond margingale player will be used")
+        public Option<bool> EnablePlayerBondMartingale() =>
+            new Option<bool>("--enablePlayerBondMartingale") {
+                Description = "sets the default value if the bond margingale player will be used"
             };
-        public Option EnablePlayerGreen() =>
-            new Option(new string[] { "--enablePlayerGreen" }) {
-                Argument = new Argument<bool>(name:"enablePlayerGreen",description:"sets the default value if the green player will be used")
+        public Option<bool> EnablePlayerGreen() =>
+            new Option<bool>("--enablePlayerGreen") {
+                Description = "sets the default value if the green player will be used"
             };
 
-        public Option EnableConsoleLogger() =>
-            new Option(new string[] { "--enableConsoleLogger" }) {
-                Argument = new Argument<bool>(name: "enableConsoleLogger",description:"sets the default value if the console logger will be enabled")
+        public Option<bool> EnableConsoleLogger() =>
+            new Option<bool>("--enableConsoleLogger") {
+                Description = "sets the default value if the console logger will be enabled"
             };
-        public Option EnableCsvFileOutput() =>
-            new Option(new string[] { "--enableCsvFileOutput" }) {
-                Argument = new Argument<bool>(name:"enableCsvFileOutput",description:"sets the default value if the CSV file output will be enabled")
+        public Option<bool> EnableCsvFileOutput() =>
+            new Option<bool>("--enableCsvFileOutput") {
+                Description = "sets the default value if the CSV file output will be enabled"
             };
-        public Option OptionPrintSettings() =>
-            new Option(new string[] { "--printSettings" }) {
-                Argument = new Argument<bool>(name: "printSettings", description: "settings will be printed out")
+        public Option<bool> OptionPrintSettings() =>
+            new Option<bool>("--printSettings") {
+                Description = "settings will be printed out"
             };
 
         internal class ConfigCommandArgs {
