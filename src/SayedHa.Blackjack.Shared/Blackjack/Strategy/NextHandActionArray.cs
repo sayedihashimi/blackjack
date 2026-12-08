@@ -117,10 +117,13 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
                     ArrayComparer.AreEqual(softHandActionArray, other.softHandActionArray) &&
                     ArrayComparer.AreEqual(hardTotalHandActionArray, other.hardTotalHandActionArray);
         }
+        // hash the cell values, so that strategies that are Equals have the same hash code
         public override int GetHashCode() {
-            return pairHandActionArray.GetHashCode() +
-                    softHandActionArray.GetHashCode() +
-                    hardTotalHandActionArray.GetHashCode();
+            var hash = new HashCode();
+            foreach (var value in pairHandActionArray) { hash.Add(value); }
+            foreach (var value in softHandActionArray) { hash.Add(value); }
+            foreach (var value in hardTotalHandActionArray) { hash.Add(value); }
+            return hash.ToHashCode();
         }
 
         private string _debugString = string.Empty;

@@ -191,7 +191,7 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
 #if DEBUG
             var tempNumBefore = initialPopulation.Count;
 #endif
-            initialPopulation = (List<NextHandActionArray>)initialPopulation!.Distinct();
+            initialPopulation = initialPopulation!.Distinct().ToList();
 #if DEBUG
             var tempNumAfter = initialPopulation.Count;
 
@@ -249,7 +249,7 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
 #if DEBUG
                 tempNumBefore = initialPopulation.Count;
 #endif
-                initialPopulation = (List<NextHandActionArray>)initialPopulation!.Distinct();
+                initialPopulation = initialPopulation!.Distinct().ToList();
 #if DEBUG
                 tempNumAfter = initialPopulation.Count;
 				if (tempNumBefore != tempNumAfter) {

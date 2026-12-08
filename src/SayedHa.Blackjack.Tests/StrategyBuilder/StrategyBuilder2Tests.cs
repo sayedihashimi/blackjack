@@ -52,5 +52,34 @@ namespace SayedHa.Blackjack.Tests.StrategyBuilder {
 
             Assert.Equal(0, new StrategyBuilder2().GetDifference(basicStrategy, strategy));
         }
+
+        [Fact]
+        public void Test_FindBestStrategies_SmallRun_ReturnsStrategies() {
+            var sb = new StrategyBuilder2(new StrategyBuilderSettings {
+                NumStrategiesForFirstGeneration = 20,
+                NumStrategiesToGoToNextGeneration = 6,
+                NumHandsToPlayForEachStrategy = 50,
+                MaxNumberOfGenerations = 3,
+                AllConsoleOutputDisabled = true,
+            });
+
+            var result = sb.FindBestStrategies(5);
+
+            Assert.Equal(5, result.Count);
+            Assert.All(result, s => Assert.NotNull(s.FitnessScore));
+        }
+
+        [Fact]
+        public void Test_Distinct_RemovesStrategiesWithEqualCharts() {
+            var basicStrategy = NextHandActionArrayFactory.Instance.CreateBasicStrategy();
+            var strategies = new List<NextHandActionArray> {
+                basicStrategy,
+                basicStrategy.Clone(),
+                NextHandActionArrayFactory.Instance.CreateStrategyWithAllHits(false),
+            };
+
+            Assert.Equal(basicStrategy.GetHashCode(), strategies[1].GetHashCode());
+            Assert.Equal(2, strategies.Distinct().Count());
+        }
     }
 }
