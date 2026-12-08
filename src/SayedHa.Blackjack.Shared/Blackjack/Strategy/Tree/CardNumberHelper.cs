@@ -232,7 +232,8 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy.Tree {
             int indexToReturn = GetRandomIntBetween(fromInclusive, toInclusive + 1);
             return _allHandActions[indexToReturn];
         }
-        internal static Random random { get; set; } = new Random();
+        // shared across threads, so it uses the thread-safe Random.Shared
+        internal static Random random { get; set; } = Random.Shared;
         public static bool _useRandomNumberGenerator { get; set; } = true;
         public static int GetRandomIntBetween(int fromInclusive, int toExclusive) => _useRandomNumberGenerator switch {
             true => RandomNumberGenerator.GetInt32(fromInclusive, toExclusive),
