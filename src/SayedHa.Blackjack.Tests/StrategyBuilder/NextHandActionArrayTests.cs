@@ -328,6 +328,18 @@ namespace SayedHa.Blackjack.Tests.StrategyBuilder {
             };
 
         [Theory]
+        [InlineData(CardNumber.Six, CardNumber.Eight, HandAction.Split)]
+        [InlineData(CardNumber.Six, CardNumber.Ace, HandAction.Split)]
+        [InlineData(CardNumber.Ten, CardNumber.Eight, HandAction.Split)]
+        [InlineData(CardNumber.Six, CardNumber.Ten, HandAction.Stand)]
+        [InlineData(CardNumber.Six, CardNumber.Five, HandAction.Double)]
+        [InlineData(CardNumber.Seven, CardNumber.Nine, HandAction.Stand)]
+        public void Test_BasicStrategy_GetHandAction_Pairs(CardNumber dealerCard, CardNumber pairCard, HandAction expected) {
+            var basicStrategy = NextHandActionArrayFactory.Instance.CreateBasicStrategy();
+            Assert.Equal(expected, basicStrategy.GetHandAction(dealerCard, pairCard, pairCard));
+        }
+
+        [Theory]
         // two cards: hard 11 against a 6 doubles
         [InlineData(CardNumber.Six, HandAction.Double, CardNumber.Five, CardNumber.Six)]
         // three cards: hard 11 against a 6 can't double, so it hits (#42)

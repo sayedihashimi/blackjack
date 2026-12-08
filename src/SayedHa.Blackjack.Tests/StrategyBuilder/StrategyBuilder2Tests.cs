@@ -1,4 +1,5 @@
-﻿using SayedHa.Blackjack.Shared.Blackjack.Strategy;
+﻿using SayedHa.Blackjack.Shared;
+using SayedHa.Blackjack.Shared.Blackjack.Strategy;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -30,6 +31,26 @@ namespace SayedHa.Blackjack.Tests.StrategyBuilder {
 
             stringWriter.Flush();
             Console.WriteLine(stringBuilder.ToString());
+        }
+
+        [Fact]
+        public void Test_GetDifference_StrategyWithTheSameDecisionsAsBasicStrategy_IsZero() {
+            // build the pair chart the way evolved strategies do, through SetSplitForPair
+            var factory = NextHandActionArrayFactory.Instance;
+            var basicStrategy = factory.CreateBasicStrategy();
+            var strategy = factory.CreateBasicStrategy();
+            var cards = new[] {
+                CardNumber.Two, CardNumber.Three, CardNumber.Four, CardNumber.Five, CardNumber.Six,
+                CardNumber.Seven, CardNumber.Eight, CardNumber.Nine, CardNumber.Ten, CardNumber.Ace,
+            };
+            foreach (var dealerCard in cards) {
+                foreach (var pairCard in cards) {
+                    bool split = basicStrategy.GetHandAction(dealerCard, pairCard, pairCard) == HandAction.Split;
+                    strategy.SetSplitForPair(split, dealerCard, pairCard);
+                }
+            }
+
+            Assert.Equal(0, new StrategyBuilder2().GetDifference(basicStrategy, strategy));
         }
     }
 }

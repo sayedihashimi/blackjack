@@ -175,7 +175,7 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
 
 			return new List<NextHandActionArray> { bestOverallStrategy! };
         }
-        protected int GetDifference(NextHandActionArray nhaa1, NextHandActionArray nhaa2) {
+        protected internal int GetDifference(NextHandActionArray nhaa1, NextHandActionArray nhaa2) {
             int numDiffs = 0;
 
             numDiffs += CompareLogic.Compare(nhaa1.hardTotalHandActionArray, nhaa2.hardTotalHandActionArray).Differences.Count;
