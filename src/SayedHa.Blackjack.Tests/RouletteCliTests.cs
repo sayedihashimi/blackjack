@@ -275,13 +275,93 @@ namespace SayedHa.Blackjack.Tests {
             Assert.Empty(OutputFiles());
         }
 
-        [Fact(Skip = "Bug: SimulateCommand.GetGameSettingsFrom never copies --roulette-type into the GameSettings, so every simulation is American.")]
+        [Fact]
         public async Task Test_Simulate_EuropeanHasNoDoubleZero() {
             var exitCode = await RunAsync(SimulateArgs("--number-of-spins", "2000", "--enable-csv-output", "true", "--roulette-type", "European"));
 
             Assert.Equal(0, exitCode);
-            var cells = TestFiles.ReadSharedLines(Path.Combine(_folder.FullPath, "t-game.csv")).Skip(1).Select(l => l.Split(',')[0]);
+            Assert.DoesNotContain("00", GameCells());
+        }
+
+        // the cells of t-game.csv, one per spin
+        private string[] GameCells() =>
+            TestFiles.ReadSharedLines(Path.Combine(_folder.FullPath, "t-game.csv")).Skip(1).Select(l => l.Split(',')[0]).ToArray();
+
+        // writes a settings file outside the output folder and returns its path
+        private string WriteSettingsFile(string json) {
+            var path = Path.Combine(_folder.FullPath, "input", "simulate.settings.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, json);
+            return path;
+        }
+
+        // 2000 American spins with no 00 has a probability of about (37/38)^2000, so a 00 shows up
+        private const string ManySpins = "2000";
+
+        [Fact]
+        public async Task Test_Simulate_UsesSettingsFilePath() {
+            var path = WriteSettingsFile("""{ "NumberOfSpins": 50, "RouletteType": "European", "EnableCsvFileOutput": true }""");
+
+            var exitCode = await RunAsync(SimulateArgs("--settings-file-path", path));
+
+            Assert.Equal(0, exitCode);
+            var cells = GameCells();
+            Assert.Equal(50, cells.Length);
             Assert.DoesNotContain("00", cells);
+        }
+
+        [Fact]
+        public async Task Test_Simulate_UsesSavedConfigSettings() {
+            Assert.Equal(0, await RunAsync("config", "--rouletteType", "European"));
+
+            var exitCode = await RunAsync(SimulateArgs("--number-of-spins", ManySpins, "--enable-csv-output", "true"));
+
+            Assert.Equal(0, exitCode);
+            Assert.DoesNotContain("00", GameCells());
+        }
+
+        [Fact]
+        public async Task Test_Simulate_SettingsFileOverridesSavedConfig() {
+            Assert.Equal(0, await RunAsync("config", "--rouletteType", "European", "--numSpins", "30"));
+            // the file sets the type but not the number of spins, so the saved 30 spins still apply
+            var path = WriteSettingsFile("""{ "RouletteType": "American", "EnableCsvFileOutput": true }""");
+
+            var exitCode = await RunAsync(SimulateArgs("--settings-file-path", path));
+
+            Assert.Equal(0, exitCode);
+            Assert.Equal(30, GameCells().Length);
+            Assert.Contains("roulette type: American", await VerboseRouletteTypeAsync("--settings-file-path", path));
+        }
+
+        [Fact]
+        public async Task Test_Simulate_CommandLineOverridesSettingsFile() {
+            var path = WriteSettingsFile("""{ "NumberOfSpins": 50, "RouletteType": "American", "EnableCsvFileOutput": true }""");
+
+            var exitCode = await RunAsync(SimulateArgs("--settings-file-path", path, "--number-of-spins", ManySpins, "--roulette-type", "European"));
+
+            Assert.Equal(0, exitCode);
+            var cells = GameCells();
+            Assert.Equal(2000, cells.Length);
+            Assert.DoesNotContain("00", cells);
+        }
+
+        [Fact]
+        public async Task Test_Simulate_MissingSettingsFileFails() {
+            var exitCode = await RunAsync(SimulateArgs("--settings-file-path", Path.Combine(_folder.FullPath, "missing.json")));
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Empty(OutputFiles());
+        }
+
+        // runs a short verbose simulation and returns the "roulette type:" line it logs; it uses its own
+        // filename prefix because an earlier simulation in the same process may still hold its csv files open
+        private async Task<string> VerboseRouletteTypeAsync(params string[] extra) {
+            _reporter.Lines.Clear();
+            var args = new[] { "simulate", "--output-path", _folder.FullPath, "--filename-prefix", "v-" }
+                .Concat(extra).Concat(new[] { "--number-of-spins", "1", "--verbose", "true" }).ToArray();
+            var exitCode = await RunAsync(args);
+            Assert.True(exitCode == 0, $"exit code {exitCode}: {ConsoleError}");
+            return _reporter.Lines.Single(l => l.StartsWith("roulette type:"));
         }
 
         private sealed class RecordingReporter : SayedHa.Roulette.Cli.IReporter {

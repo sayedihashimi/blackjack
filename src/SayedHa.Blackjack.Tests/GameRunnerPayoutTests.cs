@@ -137,14 +137,38 @@ namespace SayedHa.Blackjack.Tests {
 
         [Fact]
         public async Task Test_DealerBlackjack_LosesTheBet() {
-            // player 10 + 9, dealer K face down and A face up; the dealer only checks for
-            // blackjack when the face-up card is an ace
+            // player 10 + 9, dealer K face down and A face up
             var (game, bankroll) = await PlayAsync(new() {
                 C(CardNumber.Two), C(CardNumber.Ten), C(CardNumber.Nine), C(CardNumber.King), C(CardNumber.Ace),
             });
 
             Assert.Equal(HandResult.DealerWon, game.Opponents[0].Hands[0].HandResult);
             Assert.Equal(1000 - Bet, bankroll.DollarsRemaining);
+        }
+
+        [Fact]
+        public async Task Test_DealerBlackjackWithTenShowing_EndsTheRoundBeforeThePlayerActs() {
+            // player 10 + 6, dealer A face down and K face up; no scripted actions, so the
+            // test fails if the player is asked to act
+            var (game, bankroll) = await PlayAsync(new() {
+                C(CardNumber.Two), C(CardNumber.Ten), C(CardNumber.Six), C(CardNumber.Ace), C(CardNumber.King),
+            });
+
+            var hand = game.Opponents[0].Hands.Single();
+            Assert.Equal(2, hand.DealtCards.Count);
+            Assert.Equal(HandResult.DealerWon, hand.HandResult);
+            Assert.Equal(1000 - Bet, bankroll.DollarsRemaining);
+        }
+
+        [Fact]
+        public async Task Test_PlayerBlackjackAgainstDealerBlackjackWithTenShowing_Pushes() {
+            // player A + K, dealer A face down and 10 face up
+            var (game, bankroll) = await PlayAsync(new() {
+                C(CardNumber.Two), C(CardNumber.Ace), C(CardNumber.King), C(CardNumber.Ace, CardSuit.Club), C(CardNumber.Ten),
+            });
+
+            Assert.Equal(HandResult.Push, game.Opponents[0].Hands[0].HandResult);
+            Assert.Equal(1000, bankroll.DollarsRemaining);
         }
     }
 }

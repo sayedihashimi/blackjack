@@ -41,8 +41,15 @@ namespace SayedHa.Blackjack.Shared {
         public LinkedList<Hand> GetAllHands() {
             return AllHands;
         }
+        /// <summary>
+        /// When false, AddToAllHands only adds to AllHandsBetResult and doesn't keep the hand. Simulations that
+        /// play millions of games and only need the total turn it off.
+        /// </summary>
+        public bool KeepHandHistory { get; set; } = true;
         public void AddToAllHands(Hand hand) {
-            AllHands.AddLast(hand);
+            if (KeepHandHistory) {
+                AllHands.AddLast(hand);
+            }
             AllHandsBetResult += hand.BetResult!.Value;
         }
         public float AllHandsBetResult { get; protected internal set; } = 0f;

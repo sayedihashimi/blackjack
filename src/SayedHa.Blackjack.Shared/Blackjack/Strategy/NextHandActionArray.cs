@@ -81,6 +81,15 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
         protected internal NextHandActionConverter Converter = NextHandActionConverter.Instance;
         public string? Name { get; set; }
         public float? FitnessScore { get; set; }
+        /// <summary>
+        /// The number of games FitnessScore is the average of.
+        /// </summary>
+        public long NumGamesScored { get; set; }
+        /// <summary>
+        /// When true, the next evaluation plays more games and averages them into FitnessScore
+        /// instead of skipping a strategy that already has a score.
+        /// </summary>
+        public bool RescoreRequested { get; set; }
 
         public int NumDifferencesFromBasicStrategy { get; set; } = int.MaxValue;
 
@@ -117,10 +126,13 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
                     ArrayComparer.AreEqual(softHandActionArray, other.softHandActionArray) &&
                     ArrayComparer.AreEqual(hardTotalHandActionArray, other.hardTotalHandActionArray);
         }
+        // hash the cell values, so that strategies that are Equals have the same hash code
         public override int GetHashCode() {
-            return pairHandActionArray.GetHashCode() +
-                    softHandActionArray.GetHashCode() +
-                    hardTotalHandActionArray.GetHashCode();
+            var hash = new HashCode();
+            foreach (var value in pairHandActionArray) { hash.Add(value); }
+            foreach (var value in softHandActionArray) { hash.Add(value); }
+            foreach (var value in hardTotalHandActionArray) { hash.Add(value); }
+            return hash.ToHashCode();
         }
 
         private string _debugString = string.Empty;
@@ -290,41 +302,39 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
                 return HandAction.Stand;
             }
 
-            var containsAce = CardNumberHelper.ContainsAnAce(opCards);
-            if (containsAce) {
-                var otherCards = new CardNumber[opCards.Length - 1];
-
-                // only want to ignore 1 ace
-                bool aceCardFound = false;
-                int currentIndex = 0;
-                foreach(var card in opCards) {
-                    if(!aceCardFound && card == CardNumber.Ace) {
-                        aceCardFound = true;
-                    }
-                    else {
-                        otherCards[currentIndex++] = card;
-                    }
+            // Count every ace as 1. If one ace can still count as 11, the hand is soft: use the soft
+            // totals, indexed by the total of the other cards (their aces counted as 1).
+            int lowTotal = 0;
+            bool containsAce = false;
+            foreach (var card in opCards) {
+                if (card == CardNumber.Ace) {
+                    containsAce = true;
+                    lowTotal += 1;
                 }
-                var scoreOtherCards = CardNumberHelper.GetScoreTotal(otherCards);
-                if(scoreOtherCards <= 9) {
-                    // check soft totals for the result
-                    var softHandAction = GetFromSoftTotals(dealerCard, scoreOtherCards);
-                    if(softHandAction is not null && 
-                        softHandAction.HasValue && 
-                        softHandAction.Value != HandAction.Double) {
-                        // double not allowed when there are more than 2 cards
-
+                else {
+                    lowTotal += card.GetValues()[0];
+                }
+            }
+            if (containsAce && lowTotal + 10 <= BlackjackSettings.GetBlackjackSettings().MaxScore) {
+                // soft 21 was handled above, so the other cards total 2 to 9 here
+                var otherCardsTotal = lowTotal - 1;
+                var softHandAction = GetFromSoftTotals(dealerCard, otherCardsTotal);
+                if (softHandAction is not null && softHandAction.HasValue) {
+                    if (softHandAction.Value != HandAction.Double) {
                         return softHandAction.Value;
                     }
+                    // double is only allowed on the first two cards: hit soft 17 or less, stand on soft 18 or more
+                    return otherCardsTotal + 11 <= 17 ? HandAction.Hit : HandAction.Stand;
                 }
             }
 
             // return the value from the hard totals
-            var scoreTotal = CardNumberHelper.GetScoreTotal(opCards);
-            var scoreHardTotalIndex = Converter.GetIntHardTotalCellValueFromScore(scoreTotal);
+            var scoreHardTotalIndex = Converter.GetIntHardTotalCellValueFromScore(score);
             // it should be in the array
             var hardTotalValue = hardTotalHandActionArray[Converter.GetIntFor(dealerCard), scoreHardTotalIndex];
-            return Converter.GetHandActionFor(hardTotalValue)!.Value;
+            var hardHandAction = Converter.GetHandActionFor(hardTotalValue)!.Value;
+            // double is only allowed on the first two cards
+            return hardHandAction == HandAction.Double ? HandAction.Hit : hardHandAction;
         }
         
         

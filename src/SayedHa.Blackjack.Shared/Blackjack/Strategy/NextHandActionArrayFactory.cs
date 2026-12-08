@@ -82,7 +82,9 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
             var s = convert.GetIntFor(HandAction.Stand);
             var h = convert.GetIntFor(HandAction.Hit);
             var d = convert.GetIntFor(HandAction.Double);
-            var p = convert.GetIntFor(HandAction.Split);
+            // the pair chart holds bools: split or don't split
+            var p = convert.GetIntFor(true);
+            var n = convert.GetIntFor(false);
 			nhaa.hardTotalHandActionArray = new int[10, 18]
 	        {
                        /*3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 2s */
@@ -114,16 +116,16 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
 
             nhaa.pairHandActionArray = new int[10, 10] {
                     /* 2  3  4  5  6  7  8  9  10 A   ← player pair card */
-               /*2*/ { p, p, 0, 0, p, p, p, p, 0, p },
-               /*3*/ { p, p, 0, 0, p, p, p, p, 0, p },
-               /*4*/ { p, p, 0, 0, p, p, p, p, 0, p },
-               /*5*/ { p, p, p, 0, p, p, p, p, 0, p },
-               /*6*/ { p, p, p, 0, p, p, p, p, 0, p },
-               /*7*/ { p, p, 0, 0, 0, p, p, 0, 0, p },
-               /*8*/ { 0, 0, 0, 0, 0, 0, p, p, 0, p },
-               /*9*/ { 0, 0, 0, 0, 0, 0, p, p, 0, p },
-              /*10*/ { 0, 0, 0, 0, 0, 0, p, 0, 0, p },
-               /*A*/ { 0, 0, 0, 0, 0, 0, p, 0, 0, p }
+               /*2*/ { p, p, n, n, p, p, p, p, n, p },
+               /*3*/ { p, p, n, n, p, p, p, p, n, p },
+               /*4*/ { p, p, n, n, p, p, p, p, n, p },
+               /*5*/ { p, p, p, n, p, p, p, p, n, p },
+               /*6*/ { p, p, p, n, p, p, p, p, n, p },
+               /*7*/ { p, p, n, n, n, p, p, n, n, p },
+               /*8*/ { n, n, n, n, n, n, p, p, n, p },
+               /*9*/ { n, n, n, n, n, n, p, p, n, p },
+              /*10*/ { n, n, n, n, n, n, p, n, n, p },
+               /*A*/ { n, n, n, n, n, n, p, n, n, p }
 			};
 
 			return nhaa;

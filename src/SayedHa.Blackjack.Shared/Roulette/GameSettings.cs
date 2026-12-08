@@ -81,11 +81,15 @@ namespace SayedHa.Blackjack.Shared.Roulette {
 
     public class GameSettingsFactory : IGameSettingsFactory {
 
-        private JsonSerializerOptions _options = new JsonSerializerOptions {
+        /// <summary>
+        /// The options the settings files are written and read with.
+        /// </summary>
+        public static JsonSerializerOptions JsonOptions { get; } = new JsonSerializerOptions {
             Converters ={
                 new JsonStringEnumConverter()
             }
         };
+        private JsonSerializerOptions _options = JsonOptions;
 
         public async Task SaveSettingsToJsonFileAsync(string filepath, GameSettings settings) {
             using FileStream createStream = File.Create(filepath);
