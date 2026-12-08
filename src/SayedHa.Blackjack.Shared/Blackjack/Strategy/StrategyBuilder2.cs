@@ -56,7 +56,7 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
             // ignoring numToReturn for now, will only return the top strategy
 
             float bestOverallFitness = float.MinValue;
-            NextHandActionArray bestOverallStrategy = null;
+            NextHandActionArray? bestOverallStrategy = null;
             float bestAverageGenerationFitness = float.MinValue;
 
             // first generation is all random strategies
@@ -86,7 +86,7 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
                 // loop through all the strategies to record the best strategy
                 float bestGenerationFitnessScore = float.MinValue;
                 float totalFitnessScore = 0;
-                NextHandActionArray bestGenerationStrategy = null;
+                NextHandActionArray? bestGenerationStrategy = null;
                 foreach (var strategy in currentGeneration) {
                     if(strategy.FitnessScore > bestGenerationFitnessScore) {
                         bestGenerationFitnessScore = strategy.FitnessScore.Value;
