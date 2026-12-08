@@ -26,6 +26,10 @@
         public float CellMutationRateChangePerGeneration { get; set; } = 0.15F;
         public bool CreateSmartRandomStrategies { get; set; } = true;
         public int NumOfBestStrategyClonesToMakePerGeneration { get; set; } = 30;
+        // FindBestStrategies2 picks its result by playing this many more games with each of the best
+        // strategies of the last generation; 0 for either turns it off
+        public int FinalNumCandidatesToRescore { get; set; } = 10;
+        public int FinalNumHandsToRescore { get; set; } = 1_000_000;
 
         public bool EnableMultiThreads { get; set; } = true;
         public int MtMaxNumThreads { get; set; } = 72;

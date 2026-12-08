@@ -1,4 +1,5 @@
 ﻿using SayedHa.Blackjack.Shared;
+using SayedHa.Blackjack.Shared.Betting;
 using SayedHa.Blackjack.Shared.Blackjack.Strategy;
 using System;
 using System.Collections.Generic;
@@ -106,6 +107,55 @@ namespace SayedHa.Blackjack.Tests.StrategyBuilder {
         public void Test_DefaultCrossover_IsByCells() {
             var sb = new StrategyBuilder2();
             Assert.Equal(nameof(StrategyBuilder2.ProduceOffspringArrayByCells), sb.ProduceOffspringArrayMethod.Method.Name);
+        }
+
+        private static (GameRunner gameRunner, Bankroll bankroll, FixedBettingStrategy betting) CreateGameParts(StrategyBuilderSettings settings) {
+            var bankroll = new Bankroll(settings.InitialBankroll, NullLogger.Instance);
+            return (new GameRunner(NullReporter.Instance), bankroll, new FixedBettingStrategy(bankroll, settings.BetAmount));
+        }
+
+        [Fact]
+        public void Test_ProcessStrategy_RescoreAveragesOverAllGames() {
+            var settings = new StrategyBuilderSettings { AllConsoleOutputDisabled = true };
+            var sb = new StrategyBuilder2(settings);
+            var (gameRunner, bankroll, betting) = CreateGameParts(settings);
+            var strategy = NextHandActionArrayFactory.Instance.CreateBasicStrategy();
+
+            sb.ProcessStrategy(strategy, 200, gameRunner, bankroll, betting);
+            Assert.Equal(200, strategy.NumGamesScored);
+            var firstScore = strategy.FitnessScore!.Value;
+
+            // a scored strategy is skipped unless a rescore is requested
+            sb.ProcessStrategy(strategy, 300, gameRunner, bankroll, betting);
+            Assert.Equal(200, strategy.NumGamesScored);
+            Assert.Equal(firstScore, strategy.FitnessScore!.Value);
+
+            strategy.RescoreRequested = true;
+            sb.ProcessStrategy(strategy, 300, gameRunner, bankroll, betting);
+            Assert.Equal(500, strategy.NumGamesScored);
+            Assert.False(strategy.RescoreRequested);
+            // the score is per game and a hand can win or lose at most a few bets
+            Assert.InRange(strategy.FitnessScore!.Value, -4 * settings.BetAmount, 4 * settings.BetAmount);
+        }
+
+        [Fact]
+        public void Test_FindBestStrategies2_RescoresTheWinner() {
+            var settings = new StrategyBuilderSettings {
+                NumStrategiesForFirstGeneration = 40,
+                NumHandsToPlayForEachStrategy = 50,
+                MaxNumberOfGenerations = 3,
+                NumOfBestStrategyClonesToMakePerGeneration = 4,
+                FinalNumCandidatesToRescore = 3,
+                FinalNumHandsToRescore = 500,
+                AllConsoleOutputDisabled = true,
+            };
+
+            var result = new StrategyBuilder2(settings).FindBestStrategies2(1);
+
+            var winner = Assert.Single(result);
+            Assert.NotNull(winner.FitnessScore);
+            // every candidate plays the 500 final games on top of the games it was scored with during the search
+            Assert.True(winner.NumGamesScored >= 550, $"NumGamesScored: {winner.NumGamesScored}");
         }
     }
 }

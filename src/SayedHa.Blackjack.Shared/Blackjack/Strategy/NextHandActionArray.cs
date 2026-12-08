@@ -81,6 +81,15 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
         protected internal NextHandActionConverter Converter = NextHandActionConverter.Instance;
         public string? Name { get; set; }
         public float? FitnessScore { get; set; }
+        /// <summary>
+        /// The number of games FitnessScore is the average of.
+        /// </summary>
+        public long NumGamesScored { get; set; }
+        /// <summary>
+        /// When true, the next evaluation plays more games and averages them into FitnessScore
+        /// instead of skipping a strategy that already has a score.
+        /// </summary>
+        public bool RescoreRequested { get; set; }
 
         public int NumDifferencesFromBasicStrategy { get; set; } = int.MaxValue;
 

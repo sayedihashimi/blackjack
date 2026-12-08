@@ -86,18 +86,19 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
                 // loop through all the strategies to record the best strategy
                 float bestGenerationFitnessScore = float.MinValue;
                 float totalFitnessScore = 0;
-                NextHandActionArray bestGenerationStrategy;
+                NextHandActionArray bestGenerationStrategy = null;
                 foreach (var strategy in currentGeneration) {
                     if(strategy.FitnessScore > bestGenerationFitnessScore) {
                         bestGenerationFitnessScore = strategy.FitnessScore.Value;
                         bestGenerationStrategy = strategy;
                     }
-					if (strategy.FitnessScore > bestOverallFitness) {
-						bestOverallFitness = strategy.FitnessScore.Value;
-						bestOverallStrategy = strategy;
-					}
 					totalFitnessScore += strategy.FitnessScore!.Value;
                 }
+                // The best overall strategy is carried into every generation and re-scored there, so the best of
+                // this generation is the best so far. Keeping the highest score ever seen instead would keep a
+                // strategy whose first score was lucky.
+                bestOverallStrategy = bestGenerationStrategy;
+                bestOverallFitness = bestGenerationFitnessScore;
                 float avgFitnessScoreThisGen = totalFitnessScore / currentGeneration.Count;
 
                 if(avgFitnessScoreThisGen > bestAverageGenerationFitness) {
@@ -124,7 +125,9 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
                 // get the nextGeneration setup
                 nextGeneration.Clear();
 
-                // add the bestOverall
+                // add the bestOverall, and score it again next generation so that its score is the
+                // average over more and more games
+                bestOverallStrategy!.RescoreRequested = true;
                 nextGeneration.Add(bestOverallStrategy!);
 
                 // clone best strategy, change a single cell and add a small # of clones
@@ -171,9 +174,37 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
                 numGeneration++;
             }
 
+            bestOverallStrategy = RescoreTopCandidates(currentGeneration, bestOverallStrategy!, gameRunner);
             bestOverallStrategy!.NumDifferencesFromBasicStrategy = GetDifference(BasicStrategyNhaa, bestOverallStrategy!);
 
 			return new List<NextHandActionArray> { bestOverallStrategy! };
+        }
+
+        /// <summary>
+        /// Plays Settings.FinalNumHandsToRescore more games with each of the best scored strategies and returns
+        /// the one with the best score. With hundreds of thousands of strategies scored over a few thousand
+        /// games each, the top score is often there through luck.
+        /// </summary>
+        protected internal NextHandActionArray RescoreTopCandidates(List<NextHandActionArray> generation, NextHandActionArray bestStrategy, GameRunner gameRunner) {
+            if (Settings.FinalNumCandidatesToRescore <= 0 || Settings.FinalNumHandsToRescore <= 0) {
+                return bestStrategy;
+            }
+            var candidates = generation
+                .Where(s => s.FitnessScore.HasValue)
+                .Append(bestStrategy)
+                .Distinct()
+                .OrderByDescending(s => s.FitnessScore!.Value)
+                .Take(Settings.FinalNumCandidatesToRescore)
+                .ToList();
+            if (!candidates.Contains(bestStrategy)) {
+                candidates.Add(bestStrategy);
+            }
+            foreach (var candidate in candidates) {
+                candidate.RescoreRequested = true;
+            }
+            var bankroll = new Bankroll(Settings.InitialBankroll, NullLogger.Instance);
+            PlayAndEvaluate(Settings.FinalNumHandsToRescore, candidates, gameRunner, bankroll, new FixedBettingStrategy(bankroll, Settings.BetAmount));
+            return candidates.OrderByDescending(s => s.FitnessScore!.Value).First();
         }
         protected internal int GetDifference(NextHandActionArray nhaa1, NextHandActionArray nhaa2) {
             int numDiffs = 0;
@@ -362,22 +393,36 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
                 MaxDegreeOfParallelism = Settings.MtMaxNumThreads
             };
             if (Settings.EnableMultiThreads) {
-                Parallel.ForEach<NextHandActionArray>(strategies, pOptions, s => ProcessStrategy(s, gameRunner, bankroll, bettingStrategy));
+                Parallel.ForEach<NextHandActionArray>(strategies, pOptions, s => ProcessStrategy(s, numGamesToPlay, gameRunner, bankroll, bettingStrategy));
             }
             else {
                 foreach (var strategy in strategies) {
-                    ProcessStrategy(strategy, gameRunner, bankroll, bettingStrategy);
+                    ProcessStrategy(strategy, numGamesToPlay, gameRunner, bankroll, bettingStrategy);
                 }
             }
         }
 
-        protected internal void ProcessStrategy(NextHandActionArray strategy, GameRunner gameRunner, Bankroll bankroll, BettingStrategy bettingStrategy) {
-            if(strategy.FitnessScore == null || !strategy.FitnessScore.HasValue) {
-                var pf = new StrategyBuilder2ParticipantFactory(strategy, bettingStrategy, Settings, NullLogger.Instance);
-                var game = gameRunner.CreateNewGame(Settings.NumDecks, 1, pf, true);
-                PlayGames(Settings.NumHandsToPlayForEachStrategy, gameRunner, game);
-                strategy.FitnessScore = Evaluate(game)/Settings.NumHandsToPlayForEachStrategy;
+        /// <summary>
+        /// Scores a strategy that has no score yet. A strategy with RescoreRequested plays numGamesToPlay more
+        /// games, and its FitnessScore becomes the average over all the games it has played.
+        /// </summary>
+        protected internal void ProcessStrategy(NextHandActionArray strategy, int numGamesToPlay, GameRunner gameRunner, Bankroll bankroll, BettingStrategy bettingStrategy) {
+            if (strategy.FitnessScore.HasValue && !strategy.RescoreRequested) {
+                return;
             }
+            var pf = new StrategyBuilder2ParticipantFactory(strategy, bettingStrategy, Settings, NullLogger.Instance);
+            var game = gameRunner.CreateNewGame(Settings.NumDecks, 1, pf, true);
+            PlayGames(numGamesToPlay, gameRunner, game);
+            double total = Evaluate(game);
+            if (strategy.FitnessScore.HasValue && strategy.NumGamesScored > 0) {
+                total += (double)strategy.FitnessScore.Value * strategy.NumGamesScored;
+            }
+            else {
+                strategy.NumGamesScored = 0;
+            }
+            strategy.NumGamesScored += numGamesToPlay;
+            strategy.FitnessScore = (float)(total / strategy.NumGamesScored);
+            strategy.RescoreRequested = false;
         }
 
         protected internal void PlayGames(int numGamesToPlay, GameRunner gameRunner, Game game) {
