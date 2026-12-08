@@ -20,7 +20,7 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
         public StrategyBuilder2(StrategyBuilderSettings settings) {
             Settings = settings;
 
-            ProduceOffspringArrayMethod = ProduceOffspringArrayByRows;
+            ProduceOffspringArrayMethod = ProduceOffspringArrayByCells;
 			NextHandActionArrayFactory.Instance.Settings = settings;
             Console.CancelKeyPress += (sender, eventArgs) => {
                 CancelSearch = true;
@@ -513,6 +513,32 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
                     }
 
                     currentIndex++;
+                }
+            }
+
+            return (child1, child2);
+        }
+        /// <summary>
+        /// Takes each cell from parent 1 or parent 2 at random; the second child gets the cell from the other parent.
+        /// Unlike a fixed cut, this lets good cells from anywhere in the two parents end up in the same child.
+        /// </summary>
+        protected internal (int[,] child1Array, int[,] child2Array) ProduceOffspringArrayByCells(int[,] parent1Array, int[,] parent2Array, bool isHardTotals) {
+            var child1 = new int[parent1Array.GetLength(0), parent1Array.GetLength(1)];
+            var child2 = new int[parent1Array.GetLength(0), parent1Array.GetLength(1)];
+
+            for (int dealerIndex = 0; dealerIndex < parent1Array.GetLength(0); dealerIndex++) {
+                for (int cardIndex = 0; cardIndex < parent1Array.GetLength(1); cardIndex++) {
+                    var valueParent1 = parent1Array[dealerIndex, cardIndex];
+                    var valueParent2 = parent2Array[dealerIndex, cardIndex];
+
+                    if (RandomHelper.Instance.GetRandomBool()) {
+                        child1[dealerIndex, cardIndex] = valueParent1;
+                        child2[dealerIndex, cardIndex] = valueParent2;
+                    }
+                    else {
+                        child1[dealerIndex, cardIndex] = valueParent2;
+                        child2[dealerIndex, cardIndex] = valueParent1;
+                    }
                 }
             }
 

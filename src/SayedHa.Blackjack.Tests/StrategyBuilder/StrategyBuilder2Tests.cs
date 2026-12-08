@@ -81,5 +81,31 @@ namespace SayedHa.Blackjack.Tests.StrategyBuilder {
             Assert.Equal(basicStrategy.GetHashCode(), strategies[1].GetHashCode());
             Assert.Equal(2, strategies.Distinct().Count());
         }
+
+        [Fact]
+        public void Test_ProduceOffspringArrayByCells_MixesCellsFromBothParents() {
+            var factory = NextHandActionArrayFactory.Instance;
+            var hits = factory.CreateStrategyWithAllHits(false).hardTotalHandActionArray;
+            var stands = factory.CreateStrategyWithAllStands(false).hardTotalHandActionArray;
+            int hit = hits[0, 0], stand = stands[0, 0];
+
+            var (child1, child2) = new StrategyBuilder2().ProduceOffspringArrayByCells(hits, stands, true);
+
+            var cells1 = child1.Cast<int>().ToArray();
+            var cells2 = child2.Cast<int>().ToArray();
+            // each cell comes from one parent, and the other child gets the other parent's cell
+            for (int i = 0; i < cells1.Length; i++) {
+                Assert.True((cells1[i] == hit && cells2[i] == stand) || (cells1[i] == stand && cells2[i] == hit));
+            }
+            // 180 cells: a child taking every cell from one parent is (1/2)^179, so both parents show up
+            Assert.Contains(hit, cells1);
+            Assert.Contains(stand, cells1);
+        }
+
+        [Fact]
+        public void Test_DefaultCrossover_IsByCells() {
+            var sb = new StrategyBuilder2();
+            Assert.Equal(nameof(StrategyBuilder2.ProduceOffspringArrayByCells), sb.ProduceOffspringArrayMethod.Method.Name);
+        }
     }
 }
