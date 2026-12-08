@@ -16,6 +16,8 @@ using SayedHa.Blackjack.Shared.Roulette;
 using System.CommandLine;
 using System.Diagnostics;
 using System.Drawing;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace SayedHa.Roulette.Cli {
     public class SimulateCommand : CommandBase {
@@ -69,7 +71,7 @@ namespace SayedHa.Roulette.Cli {
                 FilenamePrefix = parseResult.GetValue(filenamePrefix),
                 SettingsFilePath = parseResult.GetValue(settingsFilePath),
                 NumberOfSpins = GetValueIfPassed(parseResult, numberOfSpins),
-                RouletteType = parseResult.GetValue(rouletteType),
+                RouletteType = GetValueIfPassed(parseResult, rouletteType),
                 EnableCsvOutput = GetValueIfPassed(parseResult, enableCsvOutput),
                 EnableNumberDetails = GetValueIfPassed(parseResult, enableNumberDetails),
                 EnableConsoleLogger = GetValueIfPassed(parseResult, enableConsoleLogger),
@@ -89,18 +91,19 @@ namespace SayedHa.Roulette.Cli {
         private async Task ExecuteSimulateAsync(SimulateCommandOptions options) {
             _reporter.EnableVerbose = options.Verbose;
 
-            if (options.RouletteType != RouletteType.American &&
+            if (options.RouletteType.HasValue &&
+                options.RouletteType != RouletteType.American &&
                 options.RouletteType != RouletteType.European) {
                 throw new ArgumentException($"Value for roulette type must be '{RouletteType.American}' or '{RouletteType.European}'");
             }
 
             _reporter.WriteLine(_rouletteText);
             _reporter.WriteLine(string.Empty);
-            if (options.Verbose) {
-                WriteOptionsToLog(options);
-            }
 
-            var gameSettings = GetGameSettingsFrom(options);
+            var gameSettings = await GetGameSettingsAsync(options);
+            if (options.Verbose) {
+                WriteOptionsToLog(options, gameSettings);
+            }
             var watch = Stopwatch.StartNew();
             var gameController = new RouletteGameController(gameSettings, options.OutputPath, options.FilenamePrefix);
             await gameController.PlayAll();
@@ -108,12 +111,13 @@ namespace SayedHa.Roulette.Cli {
             Console.WriteLine($"num spins: {options.NumberOfSpins:N0}\ntime: {watch.Elapsed.TotalSeconds}\nfilenames: '{options.FilenamePrefix}*'");
         }
 
-        private void WriteOptionsToLog(SimulateCommandOptions options) {
+        private void WriteOptionsToLog(SimulateCommandOptions options, GameSettings gameSettings) {
             _reporter.WriteLine($"outputPath: {options.OutputPath}");
             _reporter.WriteLine($"filename prefix: {options.FilenamePrefix}");
             _reporter.WriteLine($"settingsFilePath: {options.SettingsFilePath}");
             _reporter.WriteLine($"num spins: {options.NumberOfSpins}");
-            _reporter.WriteLine($"roulette type: {options.RouletteType}");
+            // the type the simulation uses, after the settings files and the defaults
+            _reporter.WriteLine($"roulette type: {gameSettings.RouletteType}");
             _reporter.WriteLine($"enableCsv: {options.EnableCsvOutput}");
             _reporter.WriteLine($"enableNumDetails: {options.EnableNumberDetails}");
             _reporter.WriteLine($"console logger: {options.EnableConsoleLogger}");
@@ -128,9 +132,51 @@ namespace SayedHa.Roulette.Cli {
             _reporter.WriteLine($"verbose: {options.Verbose}");
         }
 
-        protected GameSettings GetGameSettingsFrom(SimulateCommandOptions options) {
-            var gameSettings = new GameSettings();
+        /// <summary>
+        /// Gets the settings for the simulation. Each source overrides the ones before it, property by property:
+        /// the GameSettings defaults, the settings saved by `roulette config`, the file passed in
+        /// --settings-file-path, and the options passed on the command line.
+        /// </summary>
+        protected async Task<GameSettings> GetGameSettingsAsync(SimulateCommandOptions options) {
+            var merged = new JsonObject();
+            var configFilePath = _gameSettingsFile.SettingsFilePath;
+            if (!string.IsNullOrEmpty(configFilePath) && File.Exists(configFilePath)) {
+                await MergeJsonFileAsync(merged, configFilePath, isRequired: false);
+            }
+            if (!string.IsNullOrEmpty(options.SettingsFilePath)) {
+                await MergeJsonFileAsync(merged, options.SettingsFilePath, isRequired: true);
+            }
 
+            var gameSettings = merged.Deserialize<GameSettings>(GameSettingsFactory.JsonOptions) ?? new GameSettings();
+            ApplyOptions(gameSettings, options);
+            return gameSettings;
+        }
+
+        private async Task MergeJsonFileAsync(JsonObject merged, string filePath, bool isRequired) {
+            if (!File.Exists(filePath)) {
+                throw new FileNotFoundException($"Settings file not found: '{filePath}'", filePath);
+            }
+            JsonObject fileSettings;
+            try {
+                fileSettings = JsonNode.Parse(await File.ReadAllTextAsync(filePath)) as JsonObject;
+            }
+            catch (JsonException ex) when (!isRequired) {
+                _reporter.WriteLine($"Unable to read the saved settings at '{filePath}', ignoring them. Error: {ex.Message}");
+                return;
+            }
+            if (fileSettings is null) {
+                if (isRequired) {
+                    throw new JsonException($"The settings file must contain a JSON object: '{filePath}'");
+                }
+                return;
+            }
+            _reporter.WriteVerbose($"Using settings from '{filePath}'{Environment.NewLine}");
+            foreach (var (name, value) in fileSettings) {
+                merged[name] = value?.DeepClone();
+            }
+        }
+
+        protected static void ApplyOptions(GameSettings gameSettings, SimulateCommandOptions options) {
             if (options.NumberOfSpins != null && options.NumberOfSpins.HasValue) {
                 gameSettings.NumberOfSpins = options.NumberOfSpins.Value;
             }
@@ -168,15 +214,15 @@ namespace SayedHa.Roulette.Cli {
                 gameSettings.MaximumBet = options.MaximumBet.Value;
             }
 
-            gameSettings.SetRouletteType(gameSettings.RouletteType);
-
-            return gameSettings;
+            if (options.RouletteType != null && options.RouletteType.HasValue) {
+                gameSettings.SetRouletteType(options.RouletteType.Value);
+            }
         }
 
         public class SimulateCommandOptions {
             public string SettingsFilePath { get; set; }
             public int? NumberOfSpins { get; set; }
-            public RouletteType RouletteType { get; set; }
+            public RouletteType? RouletteType { get; set; }
             public bool? EnableCsvOutput { get; set; }
             public bool? EnableNumberDetails { get; set; }
             public bool? EnableConsoleLogger { get; set; }
