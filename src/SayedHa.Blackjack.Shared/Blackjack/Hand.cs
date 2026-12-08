@@ -250,16 +250,10 @@ namespace SayedHa.Blackjack.Shared {
             _ => false
         };
         /// <summary>
-        /// For the dealer to have blackjack the visible card must be an ace
+        /// The dealer has blackjack with an ace and a ten-value card, in either order: the dealer
+        /// checks the hidden card when the visible card is an ace or a ten-value card.
         /// </summary>
-        /// <returns></returns>
-        public bool DoesDealerHaveBlackjack() => (DealtCards[0].Number, DealtCards[1].Number) switch {
-            (CardNumber.Ten, CardNumber.Ace) => true,
-            (CardNumber.Jack, CardNumber.Ace) => true,
-            (CardNumber.Queen, CardNumber.Ace) => true,
-            (CardNumber.King, CardNumber.Ace) => true,
-            _ => false
-        };
+        public bool DoesDealerHaveBlackjack() => DoesHandHaveBlackjack();
         public override string ToString() {
             var sb = new StringBuilder();
             sb.Append("[");

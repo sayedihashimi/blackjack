@@ -280,5 +280,22 @@ namespace SayedHa.Blackjack.Tests {
             };
             Assert.Equal(23, hand6.GetScore());
         }
+
+        [Theory]
+        [InlineData(CardNumber.Ace, CardNumber.King, true)]
+        [InlineData(CardNumber.King, CardNumber.Ace, true)]
+        [InlineData(CardNumber.Ace, CardNumber.Ten, true)]
+        [InlineData(CardNumber.Jack, CardNumber.Ace, true)]
+        [InlineData(CardNumber.Ace, CardNumber.Nine, false)]
+        [InlineData(CardNumber.Ten, CardNumber.King, false)]
+        public void Test_DoesDealerHaveBlackjack_EitherOrder(CardNumber hidden, CardNumber visible, bool expected) {
+            var hand = new DealerHand(NullLogger.Instance) {
+                DealtCards = new List<Card> {
+                    new Card { Number = hidden, Suit = CardSuit.Spade },
+                    new Card { Number = visible, Suit = CardSuit.Heart }
+                }
+            };
+            Assert.Equal(expected, hand.DoesDealerHaveBlackjack());
+        }
     }
 }
