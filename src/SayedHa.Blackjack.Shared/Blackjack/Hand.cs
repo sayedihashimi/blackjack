@@ -124,37 +124,19 @@ namespace SayedHa.Blackjack.Shared {
         public int ComputeScore() {
             if(DealtCards?.Count == 0) return 0;
 
-            // have to handle the Ace case where it has more than one value
-            var cardsWithMultipleValues = new List<Card>();
-            var cardsWithSingleValue = new List<Card>();
-            foreach (var card in DealtCards) {
-                if(card.Number.GetValues().Length > 1) {
-                    cardsWithMultipleValues.Add(card);
+            // count every ace as 1, then let as many aces count as 11 as fit under the max score
+            int lowTotal = 0;
+            int numAces = 0;
+            foreach (var card in DealtCards!) {
+                if (card.Number == CardNumber.Ace) {
+                    numAces++;
+                    lowTotal += 1;
                 }
                 else {
-                    cardsWithSingleValue.Add(card);
+                    lowTotal += card.Number.GetValues()[0];
                 }
             }
-
-            // calculate all scores and return the best value
-            var sumSingleValueCards = cardsWithSingleValue.Sum(card => card.Number.GetValues()[0]);
-
-            var bestScore = sumSingleValueCards;
-            // TODO: Compute all possible scores and then return the best score.
-            var allScores = ComputeScoreForCardsWithMultipleValues(bestScore,cardsWithMultipleValues);
-            if(allScores.Count == 1) {
-                return allScores[0];
-            }
-            else {
-                allScores = allScores.OrderByDescending(x => x).ToList();
-
-                foreach (var score in allScores) {
-                    bestScore = score;
-                    if (score <= BlackjackSettings.GetBlackjackSettings().MaxScore) {
-                        break;
-                    }
-                }
-            }
+            var bestScore = GetBestScore(lowTotal, numAces);
 
             _scoreCached = bestScore;
             _scoreCacheBusted = false;
@@ -162,54 +144,15 @@ namespace SayedHa.Blackjack.Shared {
             return bestScore;
         }
 
-        private List<int> ComputeScoreForCardsWithMultipleValues(int currentScore, List<Card> CardsWithMultipleValues) {
-            Debug.Assert(CardsWithMultipleValues != null);
-
-            var scoreList = new List<int>();
-            if(CardsWithMultipleValues?.Count == 0) {
-                return new List<int> { currentScore };
-            }
-
-            scoreList = ComputeScoreForCardsWithMultipleValues(CardsWithMultipleValues!, currentScore, new List<int>());
-
-            return scoreList;
-        }
-
-        // TODO: This can be improved to only return the new scores in the recursion, with the current
-        // implementation it adds a lot dupes to the list because previous scores are added a bunch.
-        private List<int> ComputeScoreForCardsWithMultipleValues(List<Card> CardsWithMultipleValues, int initialScore, List<int> previousScores) {
-            if(CardsWithMultipleValues?.Count == 0) {
-                return previousScores;
-            }
-            if(CardsWithMultipleValues.Count == 1) {
-                var newScores = new List<int>();
-                newScores.AddRange(previousScores);
-                foreach (var value in CardsWithMultipleValues[0].Number.GetValues()) {
-                    newScores.Add(initialScore + value);
-                }
-
-                return newScores;
-            }
-            var newScores1 = new List<int>();
-            newScores1.AddRange(previousScores);
-            // now we need to take off the first card and recurse to get the value
-            foreach(var value in CardsWithMultipleValues[0].Number.GetValues()) {
-                // iterate through the other cards to get the score of the remaining list
-                var remainingCards = new List<Card>();
-                for (int i = 1; i < CardsWithMultipleValues.Count; i++) {
-                    remainingCards.Add(CardsWithMultipleValues[i]);
-                }
-                newScores1.AddRange(ComputeScoreForCardsWithMultipleValues(remainingCards, initialScore + value, newScores1));
-            }
-
-            var scoresNoDupes = new List<int>();
-            foreach(var score in newScores1) {
-                if (!scoresNoDupes.Contains(score)) {
-                    scoresNoDupes.Add(score);
-                }
-            }
-
-            return scoresNoDupes;
+        /// <summary>
+        /// The best score of a hand: the highest total at or under the max score, or the lowest total when every
+        /// total is over. Each ace counted as 11 instead of 1 adds 10.
+        /// </summary>
+        /// <param name="lowTotal">The total with every ace counted as 1.</param>
+        /// <param name="numAces">The number of aces in the hand.</param>
+        internal static int GetBestScore(int lowTotal, int numAces) {
+            int acesAsEleven = Math.Max(0, (BlackjackSettings.GetBlackjackSettings().MaxScore - lowTotal) / 10);
+            return lowTotal + 10 * Math.Min(numAces, acesAsEleven);
         }
 
         public IList<HandAction> GetValidActions(int dollarsRemaining) {

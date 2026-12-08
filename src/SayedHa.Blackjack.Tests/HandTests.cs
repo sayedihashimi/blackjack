@@ -281,6 +281,42 @@ namespace SayedHa.Blackjack.Tests {
             Assert.Equal(23, hand6.GetScore());
         }
 
+        [Fact]
+        public void Test_GetScore_MatchesTheRuleForEveryHandOfUpToFourCards() {
+            // the best total is the highest one at or under 21; counting one ace as 11 adds 10
+            var cardNumbers = (CardNumber[])System.Enum.GetValues(typeof(CardNumber));
+            int checkedHands = 0;
+            void Check(List<CardNumber> numbers) {
+                int low = 0;
+                bool hasAce = false;
+                foreach (var number in numbers) {
+                    hasAce |= number == CardNumber.Ace;
+                    low += number == CardNumber.Ace ? 1 : number.GetValues()[0];
+                }
+                int expected = hasAce && low + 10 <= 21 ? low + 10 : low;
+
+                var hand = new Hand(5, NullLogger.Instance);
+                foreach (var number in numbers) {
+                    hand.ReceiveCard(new Card { Number = number, Suit = CardSuit.Club });
+                }
+                Assert.True(expected == hand.GetScore(), $"{string.Join(",", numbers)}: expected {expected}, got {hand.GetScore()}");
+                // asking again (from the cache) gives the same answer
+                Assert.Equal(expected, hand.GetScore());
+                checkedHands++;
+            }
+            void Build(List<CardNumber> numbers, int maxCards) {
+                if (numbers.Count >= 1) { Check(numbers); }
+                if (numbers.Count == maxCards) { return; }
+                foreach (var number in cardNumbers) {
+                    numbers.Add(number);
+                    Build(numbers, maxCards);
+                    numbers.RemoveAt(numbers.Count - 1);
+                }
+            }
+            Build(new List<CardNumber>(), 4);
+            Assert.True(checkedHands > 20000);
+        }
+
         [Theory]
         [InlineData(CardNumber.Ace, CardNumber.King, true)]
         [InlineData(CardNumber.King, CardNumber.Ace, true)]

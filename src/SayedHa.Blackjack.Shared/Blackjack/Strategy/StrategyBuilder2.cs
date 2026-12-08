@@ -646,10 +646,23 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
         protected internal NextHandActionArray Strategy { get; init; }
         protected internal StrategyBuilderSettings Settings { get; init; }
 
+        // A strategy plays tens of thousands of games and the search only reads AllHandsBetResult, so neither the
+        // player nor the dealer keeps its hands or bankroll transactions: on many threads at once, keeping them
+        // makes most of the garbage the GC has to collect.
         public override Participant CreateNewOpponent(OpponentPlayStrategy strategy, ILogger logger) => new StrategyBuilderParticipant(
             ParticipantRole.Player,
             new StrategyBuilder2Player(Strategy),
-            new Bankroll(Settings.InitialBankroll, NullLogger.Instance));
+            new Bankroll(Settings.InitialBankroll, NullLogger.Instance) { RecordTransactions = false }) {
+            KeepHandHistory = false,
+        };
+
+        public override Participant GetDefaultDealer() {
+            var bankroll = Bankroll.CreateNewDefaultBankroll(Logger);
+            bankroll.RecordTransactions = false;
+            return new Dealer(new StandOnValuePlayer(17, ParticipantRole.Dealer), BettingStrategy.CreateNewDefaultBettingStrategy(bankroll)) {
+                KeepHandHistory = false,
+            };
+        }
     }
     public class StrategyBuilderParticipant : Participant {
         // TODO: would be better to get the bet amount from settings
