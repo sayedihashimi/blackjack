@@ -155,6 +155,24 @@ namespace SayedHa.Blackjack.Shared {
             return lowTotal + 10 * Math.Min(numAces, acesAsEleven);
         }
 
+        /// <summary>
+        /// True when the score counts an ace as 11, such as Soft 17 for an ace and a six.
+        /// </summary>
+        public bool IsSoft() {
+            int lowTotal = 0;
+            int numAces = 0;
+            foreach (var card in DealtCards) {
+                if (card.Number == CardNumber.Ace) {
+                    numAces++;
+                    lowTotal += 1;
+                }
+                else {
+                    lowTotal += card.Number.GetValues()[0];
+                }
+            }
+            return numAces > 0 && GetBestScore(lowTotal, numAces) != lowTotal;
+        }
+
         public IList<HandAction> GetValidActions(int dollarsRemaining) {
             var actions = (this.Status, this.GetScore(), this.DealtCards.Count) switch {
                 (HandStatus.Closed, _, _) => new List<HandAction>() { HandAction.Stand },

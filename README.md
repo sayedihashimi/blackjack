@@ -1,13 +1,11 @@
-A .NET 11 command line tool to play blackjack. After installing this tool run `blackjack play` to
-start the interactive game. You can enable the hint mode to provide hints as you play if you
-make any errors.
-
-![gif showing game play using blackjack play](src/SayedHa.Blackjack.Cli/media/2023.blackjack.readme.gif)
+A .NET 11 command line tool to play blackjack. After installing this tool run `blackjack play` and
+the first hand is dealt straight away, using the settings from your last session. Turn on hints
+(`--hints`) to be told when a move doesn't follow basic strategy.
 
 ## Play in your browser
 
 The same game runs in the browser at https://sayedihashimi.github.io/blackjack/. It has the same
-options as `blackjack play`, including hint mode and the session summary. Nothing is saved and
+table settings as `blackjack play` (decks, bankroll and hints) and the same session summary. Nothing is saved and
 there is no sign-in; reloading the page starts a new session.
 
 The web app is a Blazor WebAssembly app in `src/SayedHa.Blackjack.Web`, so the game runs in the
@@ -32,29 +30,8 @@ After installing this tool, get started with `blackjack play` for an interactive
 
 ## More info
 
-### Hint mode
-
-When you start a game you will be prompted to enable _hint mode_. In this mode if you select an
-incorrect action based on blackjack basic strategy, you'll be notified and given a chance to correct it.
-
-For example:
-![screenshot showing the hint feature](src/SayedHa.Blackjack.Cli/media/blackjack-screenshot-hint-01.png)
-
-Here the player selected to ***Stand*** but the correct action was to double down.
-The explanation for double down is also given as
-
-> Double on 10 unless dealer shows 10 or Ace when you hit.
-
-For each incorrect action there is a specific description of the rule that should be applied
-to justify the correct action.
-
-#### Session summary
-
-When the hint mode is enabled when you are done playing a session summary will be displayed.
-It will display info including basic stats for the games played.
-You'll also be shown a summary of the errors played during the session, including the rule descriptions
-for error actions.
-
+[src/SayedHa.Blackjack.Cli/README.md](src/SayedHa.Blackjack.Cli/README.md) describes the table,
+the keys, the settings and their command line options, hints and the session summary.
 
 ## Credits
 

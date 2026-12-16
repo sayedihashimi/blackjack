@@ -1,4 +1,4 @@
-// This file is part of SayedHa.Blackjack.
+﻿// This file is part of SayedHa.Blackjack.
 //
 // SayedHa.Blackjack is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -25,7 +25,8 @@ namespace SayedHa.Blackjack.Tests {
     /// <summary>
     /// Runs the blackjack CLI from its arguments, the way a user does. These tests do not depend
     /// on the System.CommandLine API, so they stay the same when the CLI moves to a newer
-    /// System.CommandLine. The play command is interactive, so only its help is covered.
+    /// System.CommandLine. The play command is interactive, so only its help and option checks are covered here;
+    /// ConsoleGameTests plays whole sessions.
     /// </summary>
     [Collection(ConsoleCollection.Name)]
     public class BlackjackCliTests {
@@ -70,7 +71,28 @@ namespace SayedHa.Blackjack.Tests {
 
             Assert.Equal(0, exitCode);
             Assert.Contains("Play blackjack", output);
-            Assert.Contains("--verbose", output);
+            foreach (var option in new[] {
+                "--decks", "--bankroll", "--bet", "--hints", "--no-hints", "--show-count", "--no-show-count",
+                "--fast", "--no-fast", "--setup", "--verbose" }) {
+                Assert.Contains(option, output);
+            }
+        }
+
+        [Theory]
+        [InlineData("--decks", "3", "--decks must be 2, 4, 6, 8 or 10.")]
+        [InlineData("--bankroll", "0", "--bankroll must be at least 5.")]
+        [InlineData("--bet", "7", "--bet must be a multiple of 5, at least 5.")]
+        [InlineData("--hints", "--no-hints", "Use --hints or --no-hints, not both.")]
+        [InlineData("--fast", "--no-fast", "Use --fast or --no-fast, not both.")]
+        public async Task Test_Play_RejectsInvalidOptions(string option, string value, string expectedError) {
+            var appSettings = new BlackjackAppSettings { UseRandomNumberGenerator = false };
+            var program = new BlackjackProgram(Options.Create(appSettings), new AnalyzeCommand(_reporter), new PlayCommand(_reporter, appSettings));
+
+            using var console = new ConsoleCapture();
+            var exitCode = await program.Execute(new[] { "play", option, value });
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains(expectedError, console.Error + console.Out);
         }
 
         [Fact]

@@ -16,7 +16,7 @@ using AngleSharp.Dom;
 using SayedHa.Blackjack.Shared;
 using SayedHa.Blackjack.Web.Components;
 using SayedHa.Blackjack.Web.Pages;
-using SayedHa.Blackjack.Web.Play;
+using SayedHa.Blackjack.Shared.Play;
 using static SayedHa.Blackjack.Web.Tests.TestSessions;
 
 namespace SayedHa.Blackjack.Web.Tests;
