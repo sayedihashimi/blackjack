@@ -14,7 +14,7 @@
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
 using System.Globalization;
 
-namespace SayedHa.Blackjack.Web.Play;
+namespace SayedHa.Blackjack.Shared.Play;
 
 /// <summary>
 /// Formats dollar amounts the same way in every browser language, with a leading minus for

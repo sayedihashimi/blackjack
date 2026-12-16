@@ -12,13 +12,11 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
-using SayedHa.Blackjack.Shared;
 using SayedHa.Blackjack.Shared.Betting;
 using SayedHa.Blackjack.Shared.Blackjack;
 using SayedHa.Blackjack.Shared.Players;
-using ILogger = SayedHa.Blackjack.Shared.ILogger;
 
-namespace SayedHa.Blackjack.Web.Play;
+namespace SayedHa.Blackjack.Shared.Play;
 
 /// <summary>
 /// What the table is waiting for.
@@ -35,7 +33,7 @@ public enum TablePhase {
 }
 
 /// <summary>
-/// The choices on the setup screen, the same as the ones blackjack play asks for.
+/// The table settings that the game engine uses: the number of decks, the starting bankroll and hints.
 /// </summary>
 public sealed record TableSettings(int NumberOfDecks, int InitialBankroll, bool EnableHints) {
     public static readonly int[] DeckChoices = { 2, 4, 6, 8, 10 };
@@ -43,23 +41,30 @@ public sealed record TableSettings(int NumberOfDecks, int InitialBankroll, bool 
 }
 
 /// <summary>
-/// One person's blackjack session in the browser. It runs the game engine and pauses it
-/// whenever the engine needs a decision, until the page calls <see cref="PlaceBet"/>,
-/// <see cref="ChooseAction"/>, <see cref="NextRound"/> or <see cref="EndSession"/>.
-/// Nothing is stored; the session lives only as long as the page.
+/// One person's blackjack session, for the web page and for blackjack play. It runs the game
+/// engine and pauses it whenever the engine needs a decision, until the caller calls
+/// <see cref="PlaceBet"/>, <see cref="ChooseAction"/>, <see cref="NextRound"/> or <see cref="EndSession"/>.
+/// Nothing is stored; the session lives only as long as the page or the command.
 /// </summary>
 public sealed class BlackjackSession {
     private readonly GameRunner _runner;
     private TaskCompletionSource<int>? _pendingBet;
     private TaskCompletionSource<HandAction>? _pendingAction;
     private TaskCompletionSource<bool>? _pendingNextRound;
+    private Hand? _strategyHand;
+    private int _strategyCards;
     private readonly List<string> _notices = new();
+    private readonly BasicStrategyPlayer _strategyPlayer = new(NullLogger.Instance);
+    private HandActionAndReason? _strategyAction;
+    private bool _hintCounted;
 
     public BlackjackSession(TableSettings settings) : this(settings, null) { }
 
+    /// <param name="settings">The decks, the starting bankroll and hints.</param>
     /// <param name="createGame">Creates the game for the given participants; tests pass a fixed deck.</param>
     internal BlackjackSession(TableSettings settings, Func<ParticipantFactory, Game>? createGame) {
         Settings = settings;
+        StartingBankroll = settings.InitialBankroll;
         var logger = NullLogger.Instance;
         _runner = new GameRunner(logger);
         Bankroll = new Bankroll(settings.InitialBankroll, logger);
@@ -75,7 +80,7 @@ public sealed class BlackjackSession {
         _runner.CardReceived += (_, _) => OnChanged();
         _runner.BetAmountConfigured += (_, _) => OnChanged();
         _runner.NextActionSelected += (_, _) => OnChanged();
-        _runner.ShufflingCards += (_, _) => AddNotice("Shuffling the cards.");
+        _runner.ShufflingCards += (_, _) => AddNotice("Shuffling…");
         _runner.PlayerHasBlackjack += (_, _) => AddNotice("Blackjack!");
         _runner.DealerHasBlackjack += (_, _) => AddNotice("The dealer has blackjack.");
         _runner.WrongNextActionSelected += (_, e) => {
@@ -90,7 +95,10 @@ public sealed class BlackjackSession {
     /// <summary>Raised whenever something on the table changes.</summary>
     public event Action? Changed;
 
-    public TableSettings Settings { get; }
+    public TableSettings Settings { get; private set; }
+
+    /// <summary>The initial bankroll when the session started, before any reset.</summary>
+    public int StartingBankroll { get; }
     public Game Game { get; }
     public Participant Player { get; }
     public Bankroll Bankroll { get; }
@@ -119,6 +127,29 @@ public sealed class BlackjackSession {
     public bool IsOutOfMoney => Bankroll.DollarsRemaining < BetAmounts.MinimumBet;
 
     public HiLoCount Count => new BasicHiLoStrategy(Bankroll, 5, 20).GetCount(Game.Cards);
+
+    /// <summary>
+    /// True while the session waits for <see cref="PlaceBet"/>, <see cref="ChooseAction"/>,
+    /// or <see cref="NextRound"/> / <see cref="EndSession"/>, and false once the choice is made.
+    /// </summary>
+    public bool IsWaitingForInput => Phase switch {
+        TablePhase.Betting => _pendingBet is { Task.IsCompleted: false } && AvailableBets.Count > 0,
+        TablePhase.PlayerTurn => _pendingAction is { Task.IsCompleted: false } && AvailableActions.Count > 0,
+        TablePhase.RoundOver => _pendingNextRound is { Task.IsCompleted: false },
+        _ => false,
+    };
+
+    /// <summary>The number of moves the player chose.</summary>
+    public int Decisions { get; private set; }
+
+    /// <summary>The number of moves the player chose that matched basic strategy.</summary>
+    public int DecisionsMatchingStrategy { get; private set; }
+
+    /// <summary>The number of moves the player asked a hint for.</summary>
+    public int HintsRequested { get; private set; }
+
+    /// <summary>The number of times the bankroll was reset or changed during the session.</summary>
+    public int BankrollResets { get; private set; }
 
     /// <summary>An error that stopped the session, if any.</summary>
     public Exception? Error { get; private set; }
@@ -156,8 +187,16 @@ public sealed class BlackjackSession {
         }
     }
 
+    /// <summary>
+    /// True when <paramref name="amount"/> can be bet now: one of <see cref="AvailableBets"/>, or a
+    /// multiple of the minimum bet that the bankroll covers.
+    /// </summary>
+    public bool IsValidBet(int amount) =>
+        AvailableBets.Contains(amount) ||
+        (AvailableBets.Count > 0 && amount >= BetAmounts.MinimumBet && amount % BetAmounts.MinimumBet == 0 && amount <= Bankroll.DollarsRemaining);
+
     public void PlaceBet(int amount) {
-        if (Phase != TablePhase.Betting || _pendingBet is null || !AvailableBets.Contains(amount)) {
+        if (Phase != TablePhase.Betting || _pendingBet is null || !IsValidBet(amount)) {
             throw new InvalidOperationException($"A bet of {amount} cannot be placed now.");
         }
         AvailableBets = Array.Empty<int>();
@@ -168,7 +207,27 @@ public sealed class BlackjackSession {
         if (Phase != TablePhase.PlayerTurn || _pendingAction is null || !AvailableActions.Contains(action)) {
             throw new InvalidOperationException($"'{action}' cannot be chosen now.");
         }
+        Decisions++;
+        if (_strategyAction?.HandAction == action) {
+            DecisionsMatchingStrategy++;
+        }
+        AvailableActions = Array.Empty<HandAction>();
         _pendingAction.TrySetResult(action);
+    }
+
+    /// <summary>
+    /// The basic strategy move for <see cref="ActiveHand"/>, and why. Each move that the player
+    /// asks a hint for counts once in <see cref="HintsRequested"/>.
+    /// </summary>
+    public HandActionAndReason GetHint() {
+        if (Phase != TablePhase.PlayerTurn || _strategyAction is null || !IsWaitingForInput) {
+            throw new InvalidOperationException("A hint is only available when it's your move.");
+        }
+        if (!_hintCounted) {
+            _hintCounted = true;
+            HintsRequested++;
+        }
+        return _strategyAction;
     }
 
     public void NextRound() {
@@ -184,7 +243,44 @@ public sealed class BlackjackSession {
             throw new InvalidOperationException("The bankroll can only be reset after a round, when the money has run out.");
         }
         Bankroll.DollarsRemaining = Bankroll.InitialBankroll;
+        BankrollResets++;
         AddNotice($"Your bankroll has been restored to {Money.Format(Bankroll.DollarsRemaining)}.");
+    }
+
+    /// <summary>Starts a new shoe with <paramref name="numberOfDecks"/> decks, between rounds.</summary>
+    public void ChangeNumberOfDecks(int numberOfDecks) {
+        if (Phase != TablePhase.RoundOver) {
+            throw new InvalidOperationException("The number of decks can only change between rounds.");
+        }
+        if (numberOfDecks < 1) {
+            throw new ArgumentOutOfRangeException(nameof(numberOfDecks));
+        }
+        Settings = Settings with { NumberOfDecks = numberOfDecks };
+        Game.Cards = new CardDeckFactory().CreateCardDeck(numberOfDecks, shuffle: true);
+        // like a new game: the first card of a new shoe is burned
+        Game.Cards.DiscardACard();
+        AddNotice($"New shoe with {numberOfDecks} decks.");
+    }
+
+    /// <summary>Resets the bankroll to a new initial amount, between rounds.</summary>
+    public void ChangeInitialBankroll(int initialBankroll) {
+        if (Phase != TablePhase.RoundOver) {
+            throw new InvalidOperationException("The bankroll can only change between rounds.");
+        }
+        if (initialBankroll < BetAmounts.MinimumBet) {
+            throw new ArgumentOutOfRangeException(nameof(initialBankroll));
+        }
+        Settings = Settings with { InitialBankroll = initialBankroll };
+        Bankroll.ResetTo(initialBankroll);
+        BankrollResets++;
+        AddNotice($"Your bankroll has been reset to {Money.Format(initialBankroll)}.");
+    }
+
+    /// <summary>Turns hints on or off. The change applies from the next move.</summary>
+    public void SetHints(bool enableHints) {
+        Settings = Settings with { EnableHints = enableHints };
+        Player.ValidateNextAction = enableHints;
+        OnChanged();
     }
 
     public void EndSession() {
@@ -207,6 +303,15 @@ public sealed class BlackjackSession {
     internal async ValueTask<HandAction> WaitForActionAsync(Hand hand, CancellationToken cancellationToken) {
         Phase = TablePhase.PlayerTurn;
         ActiveHand = hand;
+        if (!ReferenceEquals(_strategyHand, hand) || _strategyCards != hand.DealtCards.Count) {
+            // a new move, not the same one asked again after a hint
+            _hintCounted = false;
+        }
+        _strategyHand = hand;
+        _strategyCards = hand.DealtCards.Count;
+        _strategyAction = Game.Dealer.Hands.Count > 0 && Game.Dealer.Hands[0] is DealerHand dealerHand
+            ? _strategyPlayer.GetNextAction(hand, dealerHand, (int)Math.Floor(Bankroll.DollarsRemaining))
+            : null;
         AvailableActions = hand.GetValidActions((int)Math.Floor(Bankroll.DollarsRemaining)).ToArray();
         _pendingAction = new(TaskCreationOptions.RunContinuationsAsynchronously);
         OnChanged();

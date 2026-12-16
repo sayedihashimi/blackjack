@@ -25,7 +25,15 @@ namespace SayedHa.Blackjack.Shared {
             get; 
             set; 
         }
-        public float InitialBankroll { get; protected init; }
+        public float InitialBankroll { get; protected set; }
+        /// <summary>
+        /// Starts over with a new initial bankroll: both the initial bankroll and the money
+        /// remaining become <paramref name="initialBankroll"/>.
+        /// </summary>
+        public void ResetTo(int initialBankroll) {
+            InitialBankroll = initialBankroll;
+            DollarsRemaining = initialBankroll;
+        }
         public static Bankroll CreateNewDefaultBankroll(ILogger logger) {
             return new Bankroll(BlackjackSettings.GetBlackjackSettings().BankrollAmount, logger);
         }

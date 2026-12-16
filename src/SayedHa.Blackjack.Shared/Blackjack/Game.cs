@@ -32,7 +32,7 @@ namespace SayedHa.Blackjack.Shared {
 
         public GameStatus Status { get; set; } = GameStatus.InPlay;
 
-        public CardDeck Cards { get; internal init; }
+        public CardDeck Cards { get; internal set; }
         public Participant Dealer { get; protected internal init; }
         public List<Participant> Opponents { get; protected internal init; }
         public int ShuffleThresholdPercent { get; internal init; }
