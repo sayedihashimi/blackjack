@@ -99,107 +99,29 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy.Tree {
             CardNumberOrScore.Busted => throw new UnexpectedValueException($"Cannot get the value of a busted CardNumberOrScore"),
             _ => throw new UnexpectedValueException($"Unknown value for CardNumberOrScore: '{card}'"),
         };
-        public static int GetScoreTotal(CardNumber card1, CardNumber card2) {
-            // TODO: this could be refactored to avoid creating the Hand object
-            var hand = new Hand(5F, NullLogger.Instance);
-            hand.ReceiveCard(new Card { Number = card1 });
-            hand.ReceiveCard(new Card { Number = card2 });
-            return hand.GetScore();
+        // these score the cards without creating Hand and Card objects: they run on every decision a strategy makes
+        public static int GetScoreTotal(CardNumber card1, CardNumber card2) => ComputeScore(card1, card2);
+        public static int GetScoreTotal(params CardNumber[] cards) => ComputeScore(cards);
+        public static int ComputeScore(CardNumber card1, CardNumber card2) {
+            int lowTotal = GetLowValue(card1) + GetLowValue(card2);
+            int numAces = (card1 == CardNumber.Ace ? 1 : 0) + (card2 == CardNumber.Ace ? 1 : 0);
+            return Hand.GetBestScore(lowTotal, numAces);
         }
-        public static int GetScoreTotal(params CardNumber[] cards) {
-            // TODO: this could be refactored to avoid creating the Hand object
-            var hand = new Hand(5F, NullLogger.Instance);
-            foreach (var card in cards) {
-                hand.ReceiveCard(new Card { Number = card });
-            }
-            return hand.GetScore();
-        }
-        public static int ComputeScore(CardNumber card1, CardNumber card2) => ComputeScore(new[] { card1, card2 });
-        public static int ComputeScore(CardNumber[]dealtCards) {
+        public static int ComputeScore(CardNumber[] dealtCards) {
             if (dealtCards == null || dealtCards.Length == 0) return 0;
 
-            // have to handle the Ace case where it has more than one value
-            var cardsWithMultipleValues = new List<CardNumber>();
-            var cardsWithSingleValue = new List<CardNumber>();
+            int lowTotal = 0;
+            int numAces = 0;
             foreach (var card in dealtCards) {
-                if (card.GetValues().Length > 1) {
-                    cardsWithMultipleValues.Add(card);
-                }
-                else {
-                    cardsWithSingleValue.Add(card);
+                lowTotal += GetLowValue(card);
+                if (card == CardNumber.Ace) {
+                    numAces++;
                 }
             }
-
-            // calculate all scores and return the best value
-            var sumSingleValueCards = cardsWithSingleValue.Sum(card => card.GetValues()[0]);
-
-            var bestScore = sumSingleValueCards;
-            // TODO: Compute all possible scores and then return the best score.
-            var allScores = ComputeScoreForCardsWithMultipleValues(bestScore, cardsWithMultipleValues);
-            if (allScores.Count == 1) {
-                return allScores[0];
-            }
-            else {
-                allScores = allScores.OrderByDescending(x => x).ToList();
-
-                foreach (var score in allScores) {
-                    bestScore = score;
-                    if (score <= BlackjackSettings.GetBlackjackSettings().MaxScore) {
-                        break;
-                    }
-                }
-            }
-            return bestScore;
+            return Hand.GetBestScore(lowTotal, numAces);
         }
-
-        private static List<int> ComputeScoreForCardsWithMultipleValues(int currentScore, List<CardNumber> CardsWithMultipleValues) {
-            Debug.Assert(CardsWithMultipleValues != null);
-
-            var scoreList = new List<int>();
-            if (CardsWithMultipleValues?.Count == 0) {
-                return new List<int> { currentScore };
-            }
-
-            scoreList = ComputeScoreForCardsWithMultipleValues(CardsWithMultipleValues!, currentScore, new List<int>());
-
-            return scoreList;
-        }
-        private static List<int> ComputeScoreForCardsWithMultipleValues(List<CardNumber> CardsWithMultipleValues, int initialScore, List<int> previousScores) {
-            if (CardsWithMultipleValues?.Count == 0) {
-                return previousScores;
-            }
-            if (CardsWithMultipleValues.Count == 1) {
-                var newScores = new List<int>();
-                newScores.AddRange(previousScores);
-                foreach (var value in CardsWithMultipleValues[0].GetValues()) {
-                    newScores.Add(initialScore + value);
-                }
-
-                return newScores;
-            }
-            var newScores1 = new List<int>();
-            newScores1.AddRange(previousScores);
-            // now we need to take off the first card and recurse to get the value
-            foreach (var value in CardsWithMultipleValues[0].GetValues()) {
-                // iterate through the other cards to get the score of the remaining list
-                var remainingCards = new List<CardNumber>();
-                for (int i = 1; i < CardsWithMultipleValues.Count; i++) {
-                    remainingCards.Add(CardsWithMultipleValues[i]);
-                }
-                newScores1.AddRange(ComputeScoreForCardsWithMultipleValues(remainingCards, initialScore + value, newScores1));
-            }
-
-            var scoresNoDupes = new List<int>();
-            foreach (var score in newScores1) {
-                if (!scoresNoDupes.Contains(score)) {
-                    scoresNoDupes.Add(score);
-                }
-            }
-
-            return scoresNoDupes;
-        }
-
-
+        // the value of the card with an ace counted as 1
+        private static int GetLowValue(CardNumber card) => card == CardNumber.Ace ? 1 : card.GetValues()[0];
 
         public static bool ContainsAnAce(CardNumber[] cards) => 
             cards.Any(card => card == CardNumber.Ace);
@@ -232,7 +154,8 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy.Tree {
             int indexToReturn = GetRandomIntBetween(fromInclusive, toInclusive + 1);
             return _allHandActions[indexToReturn];
         }
-        internal static Random random { get; set; } = new Random();
+        // shared across threads, so it uses the thread-safe Random.Shared
+        internal static Random random { get; set; } = Random.Shared;
         public static bool _useRandomNumberGenerator { get; set; } = true;
         public static int GetRandomIntBetween(int fromInclusive, int toExclusive) => _useRandomNumberGenerator switch {
             true => RandomNumberGenerator.GetInt32(fromInclusive, toExclusive),

@@ -326,5 +326,38 @@ namespace SayedHa.Blackjack.Tests.StrategyBuilder {
                 (CardNumber.King, CardNumber.Ace) => true,
                 _ => false
             };
+
+        [Theory]
+        [InlineData(CardNumber.Six, CardNumber.Eight, HandAction.Split)]
+        [InlineData(CardNumber.Six, CardNumber.Ace, HandAction.Split)]
+        [InlineData(CardNumber.Ten, CardNumber.Eight, HandAction.Split)]
+        [InlineData(CardNumber.Six, CardNumber.Ten, HandAction.Stand)]
+        [InlineData(CardNumber.Six, CardNumber.Five, HandAction.Double)]
+        [InlineData(CardNumber.Seven, CardNumber.Nine, HandAction.Stand)]
+        public void Test_BasicStrategy_GetHandAction_Pairs(CardNumber dealerCard, CardNumber pairCard, HandAction expected) {
+            var basicStrategy = NextHandActionArrayFactory.Instance.CreateBasicStrategy();
+            Assert.Equal(expected, basicStrategy.GetHandAction(dealerCard, pairCard, pairCard));
+        }
+
+        [Theory]
+        // two cards: hard 11 against a 6 doubles
+        [InlineData(CardNumber.Six, HandAction.Double, CardNumber.Five, CardNumber.Six)]
+        // three cards: hard 11 against a 6 can't double, so it hits (#42)
+        [InlineData(CardNumber.Six, HandAction.Hit, CardNumber.Five, CardNumber.Three, CardNumber.Three)]
+        // soft 17 against a 6: the chart says double, which isn't allowed, so it hits (#43)
+        [InlineData(CardNumber.Six, HandAction.Hit, CardNumber.Ace, CardNumber.Two, CardNumber.Four)]
+        // A-A-5 is soft 17, not hard 17 (#43)
+        [InlineData(CardNumber.Six, HandAction.Hit, CardNumber.Ace, CardNumber.Ace, CardNumber.Five)]
+        [InlineData(CardNumber.Nine, HandAction.Hit, CardNumber.Ace, CardNumber.Ace, CardNumber.Five)]
+        // A-A-A-2 is soft 15: the soft chart hits against a 2, the hard chart would stand
+        [InlineData(CardNumber.Two, HandAction.Hit, CardNumber.Ace, CardNumber.Ace, CardNumber.Ace, CardNumber.Two)]
+        // soft 18 against a 6: the chart says double, which isn't allowed, so it stands
+        [InlineData(CardNumber.Six, HandAction.Stand, CardNumber.Ace, CardNumber.Two, CardNumber.Five)]
+        // A-6-10 is hard 17
+        [InlineData(CardNumber.Six, HandAction.Stand, CardNumber.Ace, CardNumber.Six, CardNumber.Ten)]
+        public void Test_BasicStrategy_GetHandAction_ThreeOrMoreCards(CardNumber dealerCard, HandAction expected, params CardNumber[] opCards) {
+            var basicStrategy = NextHandActionArrayFactory.Instance.CreateBasicStrategy();
+            Assert.Equal(expected, basicStrategy.GetHandAction(dealerCard, opCards));
+        }
     }
 }

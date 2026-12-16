@@ -17,9 +17,7 @@ using System.Security.Cryptography;
 namespace SayedHa.Blackjack.Shared.Extensions {
     // https://stackoverflow.com/a/1262619/105999
     public static class ListExtensions {
-        private static Random rng = new Random();
-        private static RandomNumberGenerator randomNumberGenerator = RandomNumberGenerator.Create();
-
+        // Shuffle runs on many threads at once in the strategy builder, so it uses the thread-safe Random.Shared
         public static void Shuffle<T>(this IList<T> list, bool useRandomNumberGenerator = false) {
             int n = list.Count;
             int iterationCount = 0;
@@ -29,7 +27,7 @@ namespace SayedHa.Blackjack.Shared.Extensions {
                 n--;
                 int k = useRandomNumberGenerator switch {
                     true => RandomNumberGenerator.GetInt32(n+1),
-                    false => rng.Next(n + 1),
+                    false => Random.Shared.Next(n + 1),
                 };
 
                 //T value = list[k];

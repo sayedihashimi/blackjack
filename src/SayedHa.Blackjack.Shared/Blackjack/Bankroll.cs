@@ -30,10 +30,17 @@ namespace SayedHa.Blackjack.Shared {
             return new Bankroll(BlackjackSettings.GetBlackjackSettings().BankrollAmount, logger);
         }
         public List<float> Transactions { get; protected set; }=new List<float>();
+        /// <summary>
+        /// When false, AddToDollarsRemaining doesn't add to Transactions. Simulations that play millions of games
+        /// with a betting strategy that doesn't read Transactions turn it off.
+        /// </summary>
+        public bool RecordTransactions { get; set; } = true;
 
         public float AddToDollarsRemaining(float amount, string participantName) {
             // Logger.LogLine($"Bankroll update for '{participantName}': {amount}");
-            Transactions.Add(amount);
+            if (RecordTransactions) {
+                Transactions.Add(amount);
+            }
             DollarsRemaining += amount;
             return DollarsRemaining;
         }

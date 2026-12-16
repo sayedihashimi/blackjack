@@ -42,6 +42,17 @@ namespace SayedHa.Blackjack.Tests {
         }
 
         [Fact]
+        public void Test_AddToDollarsRemaining_WithoutRecordTransactions_OnlyUpdatesTheTotal() {
+            var bankroll = new Bankroll(1000, NullLogger.Instance) { RecordTransactions = false };
+
+            bankroll.AddToDollarsRemaining(250f, "TestPlayer");
+            bankroll.AddToDollarsRemaining(-100f, "TestPlayer");
+
+            Assert.Equal(1150f, bankroll.DollarsRemaining);
+            Assert.Empty(bankroll.Transactions);
+        }
+
+        [Fact]
         public void Test_AddToDollarsRemaining_Negative_Amount() {
             var logger = NullLogger.Instance;
             var bankroll = new Bankroll(1000, logger);

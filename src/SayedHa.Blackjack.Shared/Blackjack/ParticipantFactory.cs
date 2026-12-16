@@ -33,7 +33,7 @@ namespace SayedHa.Blackjack.Shared {
 
         protected ILogger Logger {get;init;}
 
-        public Participant GetDefaultDealer() {
+        public virtual Participant GetDefaultDealer() {
             return new Dealer(new StandOnValuePlayer(17, ParticipantRole.Dealer), Betting.BettingStrategy.CreateNewDefaultBettingStrategy(Logger));
         }
 

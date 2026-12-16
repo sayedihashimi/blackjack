@@ -12,7 +12,8 @@ namespace SayedHa.Blackjack.Shared.Blackjack.Strategy.Tree {
         private static BlackjackStrategyTreeFactory? instance;
         private List<CardNumber> _allCardNumbersShuffled { get; }
         private List<CardNumber> _allCardNumbers { get; }
-        private Random random = new Random();
+        // the factory is a shared instance, so it uses the thread-safe Random.Shared
+        private Random random = Random.Shared;
         private bool _useRandomNumberGenerator;
         private bool _doubleEnabled = true;
 

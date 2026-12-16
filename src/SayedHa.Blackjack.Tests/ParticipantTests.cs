@@ -70,6 +70,20 @@ namespace SayedHa.Blackjack.Tests {
         }
 
         [Fact]
+        public void Test_AddToAllHands_WithoutHandHistory_OnlyAddsTheResult() {
+            var participant = new Participant(ParticipantRole.Player, CreateTestPlayer(), CreateTestBettingStrategy()) {
+                KeepHandHistory = false
+            };
+            var hand = new Hand(1, NullLogger.Instance) { BetResult = 25f };
+
+            participant.AddToAllHands(hand);
+            participant.AddToAllHands(hand);
+
+            Assert.Empty(participant.GetAllHands());
+            Assert.Equal(50f, participant.AllHandsBetResult);
+        }
+
+        [Fact]
         public void Test_AddToAllHands_Multiple_Hands() {
             var participant = new Participant(ParticipantRole.Player, CreateTestPlayer(), CreateTestBettingStrategy());
             var hand1 = new Hand(1, NullLogger.Instance) { BetResult = 10f };

@@ -2,8 +2,8 @@
 
 namespace SayedHa.Blackjack.Shared.Blackjack.Strategy {
     public class RandomHelper {
-        
-        private Random random = new Random();
+        // RandomHelper.Instance is shared across threads, so it uses the thread-safe Random.Shared
+        private Random random = Random.Shared;
 
         public static RandomHelper Instance { get; private set; } = new RandomHelper();
         public bool UseRandomNumberGenerator { get; set; } = true;

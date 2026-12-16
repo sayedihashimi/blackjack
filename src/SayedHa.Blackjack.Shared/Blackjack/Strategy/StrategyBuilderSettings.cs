@@ -19,11 +19,17 @@
 
         // introducing a different way to do mutations, currently it visits every cell
         // these settings will be for that new method.
-        public float CellMutationNumCellsToChangePerChart { get; set; } = 20F;
-        public float CellMutationMinNumCellsToChangePerChart { get; set; } = 8F;
-        public float CellMutationRateChangePerGeneration { get; set; } = 0.2F;
+        // With 20 cells per chart falling to 8, mutation broke good strategies about as fast as the search found
+        // them. These values search much closer to basic strategy; they are a starting point, not tuned.
+        public float CellMutationNumCellsToChangePerChart { get; set; } = 10F;
+        public float CellMutationMinNumCellsToChangePerChart { get; set; } = 1F;
+        public float CellMutationRateChangePerGeneration { get; set; } = 0.15F;
         public bool CreateSmartRandomStrategies { get; set; } = true;
         public int NumOfBestStrategyClonesToMakePerGeneration { get; set; } = 30;
+        // FindBestStrategies2 picks its result by playing this many more games with each of the best
+        // strategies of the last generation; 0 for either turns it off
+        public int FinalNumCandidatesToRescore { get; set; } = 10;
+        public int FinalNumHandsToRescore { get; set; } = 1_000_000;
 
         public bool EnableMultiThreads { get; set; } = true;
         public int MtMaxNumThreads { get; set; } = 72;
