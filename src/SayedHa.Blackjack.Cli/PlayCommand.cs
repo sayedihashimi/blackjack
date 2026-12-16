@@ -126,25 +126,16 @@ namespace SayedHa.Blackjack.Cli {
         private void WriteSummaryReport(SessionReportData sessionReportData) {
             Debug.Assert(sessionReportData != null);
             Console.Clear();
-            // stats that we need to add in order to generate this report.
-            // we can use the Participant.AllHands property for good info to add to the report.
-            int numbets = sessionReportData.Player.Hands.Count;
+            // count every hand of the session, not only the hands of the last round
+            var allHands = sessionReportData.Player.GetAllHands();
+            int numbets = allHands.Count;
 
             float sumbets = 0;
-            Dictionary<HandResult, int> handResultAndCount = new Dictionary<HandResult, int>();
 
             int numGamesWon = 0;
             int numGamesLost = 0;
-            foreach (var hand in sessionReportData.Player.Hands) {
+            foreach (var hand in allHands) {
                 sumbets += hand.Bet;
-
-                int countForThisResult;
-                handResultAndCount.TryGetValue(hand.HandResult, out countForThisResult);
-                if (countForThisResult < 1) {
-                    countForThisResult = 1;
-                }
-
-                handResultAndCount[hand.HandResult] = countForThisResult;
 
                 switch (hand.HandResult) {
                     case HandResult.OpponentWon:
@@ -159,7 +150,7 @@ namespace SayedHa.Blackjack.Cli {
 
             }
 
-            float averagebet = sumbets / numbets;
+            float averagebet = numbets > 0 ? sumbets / numbets : 0;
 
             int numIncorrectActions = 0;
             foreach (var key in sessionReportData.WrongNextActionAndCount.Keys) {
@@ -209,7 +200,7 @@ namespace SayedHa.Blackjack.Cli {
         private void GameRunner_WrongNextActionSelected(object sender, EventArgs e) {
             var wncEa = e as WrongNextActionSelected;
             if(wncEa is object) {
-                AnsiConsole.MarkupLineInterpolated($"Correct action is [bold green]'{wncEa.CorrectAction.HandAction}'[/], you selected [bold red]'{wncEa.NextActionSelected}[/]'\n[italic]{wncEa.CorrectAction.Reason}[/]\n\nTry again.\n");
+                AnsiConsole.MarkupLineInterpolated($"Correct action is [bold green]'{wncEa.CorrectAction.HandAction}'[/], you selected [bold red]'{wncEa.NextActionSelected}'[/]\n[italic]{wncEa.CorrectAction.Reason}[/]\n\nTry again.\n");
                 _sessionReportData.AddWrongNextActionSelected(wncEa.NextActionSelected,wncEa.CorrectAction);
             }
         }

@@ -56,10 +56,25 @@ namespace SayedHa.Blackjack.Cli.Extensions {
                 sb.Append($" [bold]{GetSpectreHandResultString(hand.HandResult)}[/]");
             }
             if (includeBet) {
-                sb.Append($" [green]{Math.Abs(hand.BetResult != null && hand.BetResult.HasValue ? hand.BetResult!.Value : hand.Bet):C0}[/]");
+                sb.Append($" {GetSpectreBetString(hand)}");
             }
 
             return sb.ToString().Trim();
+        }
+        /// <summary>
+        /// The bet while the hand is in play, then the result: a win as +$25 in green, a loss as
+        /// -$25 in red and a push as $0 with no colour.
+        /// </summary>
+        public static string GetSpectreBetString(this Hand hand) {
+            if (hand.BetResult is not float betResult) {
+                return $"{hand.Bet:C0}";
+            }
+            var amount = $"{Math.Abs(betResult):C0}";
+            return Math.Round(betResult) switch {
+                > 0 => $"[green]+{amount}[/]",
+                < 0 => $"[red]-{amount}[/]",
+                _ => amount,
+            };
         }
         public static string GetSpectreHandResultString(this HandResult handResult) => handResult switch {
             HandResult.InPlay => "In play",
