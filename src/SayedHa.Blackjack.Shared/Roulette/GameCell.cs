@@ -17,7 +17,7 @@ namespace SayedHa.Blackjack.Shared.Roulette {
         private GameCell() { }
         /// <summary>
         /// Numeric value 1 - 36.
-        /// If the cell is Green this value will be set to int.MinValue
+        /// Green cells are numbered after 36 (37 for "0", 38 for "00").
         /// </summary>
         public int Value { get; init; }
         public GameCellColor Color { get; init; }
@@ -36,8 +36,32 @@ namespace SayedHa.Blackjack.Shared.Roulette {
             }
         }
 
+        private int _groupMask = -1;
+        /// <summary>
+        /// Bit (1 &lt;&lt; (int)group) is set for each group the cell is in.
+        /// The factory computes it when the cell is created, so reading it per spin is a field read.
+        /// </summary>
+        public int GroupMask {
+            get {
+                if (_groupMask < 0) {
+                    int mask = 0;
+                    foreach (var group in CellGroups) {
+                        mask |= 1 << (int)group;
+                    }
+                    _groupMask = mask;
+                }
+                return _groupMask;
+            }
+        }
+
+        private string? _groupsText;
+        /// <summary>
+        /// The cell's groups joined with '|'.
+        /// </summary>
+        public string GroupsText => _groupsText ??= CellGroups.Count > 0 ? string.Join("|", CellGroups) : "(none)";
+
         public bool IsInGroup(GameCellGroup group) =>
-            CellGroups.Contains(group);
+            (GroupMask & (1 << (int)group)) != 0;
 
         protected List<GameCellGroup> GetGroups(GameCell cell) {
             var result = new List<GameCellGroup>();
@@ -101,16 +125,21 @@ namespace SayedHa.Blackjack.Shared.Roulette {
         }
 
         public class GameCellFactory {
-            public GameCell NewCell(int value, GameCellColor color) => new GameCell {
+            public GameCell NewCell(int value, GameCellColor color) => Precompute(new GameCell {
                 Value = value,
                 Text = value.ToString(),
                 Color = color
-            };
-            public GameCell NewCell(int value,string text, GameCellColor color) => new GameCell {
+            });
+            public GameCell NewCell(int value,string text, GameCellColor color) => Precompute(new GameCell {
                 Value = value,
                 Text = text,
                 Color = color
-            };
+            });
+            private static GameCell Precompute(GameCell cell) {
+                _ = cell.GroupMask;
+                _ = cell.GroupsText;
+                return cell;
+            }
         }
 
     }

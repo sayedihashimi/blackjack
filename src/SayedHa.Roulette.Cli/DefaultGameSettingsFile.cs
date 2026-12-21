@@ -64,7 +64,7 @@ namespace SayedHa.Roulette.Cli {
             var settings = new GameSettings();
             if (File.Exists(SettingsFilePath)) {
                 try {
-                    settings = await _gameSettingsFactory.ReadFromJsonFileAsync(SettingsFilePath);
+                    settings = await _gameSettingsFactory.ReadFromJsonFileAsync(SettingsFilePath) ?? new GameSettings();
                 }
                 catch (JsonException je) {
                     _reporter.WriteLine($"unable to read settings from file, loading default settings. filepath='{SettingsFilePath}'.\njson Error:{je}");

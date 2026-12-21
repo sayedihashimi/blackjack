@@ -12,120 +12,49 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
-using System;
-using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace SayedHa.Blackjack.Shared.Roulette {
     /// <summary>
     /// Three bets are placed at once:
-    ///  1. 70% of bet on 19 - 36 
+    ///  1. 70% of bet on 19 - 36 (pays 1:1)
     ///     (variations include any other bet that covers half the numbers)
-    ///  2. 25% of bet on 13 - 18 (or any bet that covers 6 other numbers)
-    ///  3. 5% of bet on 0 (or 0 & 00 for American)
-    ///  
+    ///  2. 25% of bet on 13 - 18, a six line (pays 5:1)
+    ///  3. 5% of bet on 0 (or 0 &amp; 00 for American), see <see cref="MartingaleBettingRecorder.GreenPayoutMultiplier"/>
+    ///
+    /// The bet is split into whole chips: the green and six line parts are rounded down and the
+    /// rest goes on 19 - 36, so every chip of the bet is played.
+    ///
+    /// A spin is a win when it returns more than the whole bet. On an American wheel a hit on
+    /// 0/00 returns 90% of the bet, so it is a loss.
+    ///
     /// If you lose, double the bet
     /// If you win, go back to the original bet
     /// </summary>
-    public class BondMartingaleBettingRecorder : MartingaleBettingRecorder {
-        // TODO: Consider making this recorder configurable for what bets are being used for the first two bets
-        //       Need to be a bit careful with this so it doesn't impact perf much
-        public BondMartingaleBettingRecorder(string outputPath,string filenamePrefix, int minimumBet, long initialBankroll, bool enableCsvWriter) :
+    public sealed class BondMartingaleBettingRecorder : MartingaleBettingRecorder {
+        public BondMartingaleBettingRecorder(string outputPath,string? filenamePrefix, int minimumBet, long initialBankroll, bool enableCsvWriter) :
             base(outputPath, filenamePrefix, GameCellColor.Green, minimumBet, initialBankroll, enableCsvWriter) {
-            // Note: GameCellColor.Green will be ignored in the base class
+            // Note: GameCellColor.Green is not used, GetNetResult is overridden
         }
         public override string GetMethodDisplayName() => "Bond martingale";
         public override string GetMethodCompactName() => "bondmartingale";
 
-        public override string GetFilepath() => Path.Combine(OutputPath!, !string.IsNullOrEmpty(FilenamePrefix) ? $"{FilenamePrefix}{GetMethodCompactName()}.txt" : $"{GetMethodCompactName()}.txt");
-        public override string GetCsvFilepath() => Path.Combine(OutputPath!, !string.IsNullOrEmpty(FilenamePrefix) ? $"{FilenamePrefix}{GetMethodCompactName()}-details.csv" : $"{GetMethodCompactName()}-details");
+        /// <summary>
+        /// Splits the bet into the amounts on green, on 13 - 18 and on 19 - 36.
+        /// </summary>
+        public static (long green, long sixLine, long high) SplitBet(long bet) {
+            long green = bet * 5 / 100;
+            long sixLine = bet * 25 / 100;
+            return (green, sixLine, bet - green - sixLine);
+        }
 
-        public override async Task RecordSpinAsync(GameCell cell) {
-            if (StopWhenBankrupt && IsBankrupt) {
-                //if (SpinWhenLostAllMoney == 0 && CurrentBankroll <= 0) {
-                //    SpinWhenLostAllMoney = CurrentNumSpins;
-                //}
-                // ignore the spin
-                return;
-            }
-            CurrentNumSpins++;
-            SumPreviousBankrolls += CurrentBankroll;
-            CurrentBet = CurrentBet < MaximumBet? CurrentBet : MaximumBet;
-            
-            if(!AllowNegativeBankroll && (CurrentBankroll - CurrentBet) < 0) {
-                CurrentBet = CurrentBankroll;
-            }
-
-            double percentOfBetThatPaidOut = 0;
-            int betMultiplierOfWinningBet = 0;
-            // determine if it was a win or loss first
-            switch (cell.Value) {
-                case >=19 and <=36:
-                    percentOfBetThatPaidOut = 0.7;
-                    betMultiplierOfWinningBet = 1;
-                    break;
-                case >= 13 and <= 18:
-                    percentOfBetThatPaidOut = 0.25;
-                    betMultiplierOfWinningBet = 5;
-                    break;
-            }
-            switch (cell.Color) {
-                case GameCellColor.Green:
-                    percentOfBetThatPaidOut = 0.05;
-                    betMultiplierOfWinningBet = 17;
-                    break;
-                default:
-                    break;
-            }
-
-            var winOrLoss = percentOfBetThatPaidOut > 0 ? WinOrLoss.Win : WinOrLoss.Loss;
-            var payout = winOrLoss == WinOrLoss.Win ? ((int)Math.Floor(percentOfBetThatPaidOut * CurrentBet)) * betMultiplierOfWinningBet : 0;
-            long startBankroll = CurrentBankroll;
-            long startBet = CurrentBet;
-
-            // bet amount needs to be deducted here because there are multiple bets
-            // in win section we will give the bet that won back to the player
-            CurrentBankroll -= CurrentBet;
-
-            if (winOrLoss == WinOrLoss.Win) {
-                CurrentNumConsecutiveWins++;
-                CurrentBankroll += payout;
-                // give back the bet on the cell that hit
-                CurrentBankroll += ((int)Math.Floor(percentOfBetThatPaidOut * CurrentBet));
-                MaxAmountWon = payout > MaxAmountWon ? payout : MaxAmountWon;
-
-                MaxNumConsecutiveWins = CurrentNumConsecutiveWins > MaxNumConsecutiveWins ? CurrentNumConsecutiveWins : MaxNumConsecutiveWins;
-                CurrentNumConsecutiveLosses = 0;
-                CurrentBet = MinimumBet;
-            }
-            else {
-                CurrentNumConsecutiveLosses++;
-                MaxNumConsecutiveLosses = MaxNumConsecutiveLosses < CurrentNumConsecutiveLosses ? CurrentNumConsecutiveLosses : MaxNumConsecutiveLosses;
-                CurrentNumConsecutiveWins = 0;
-                MaxAmountLost = MaxAmountLost < CurrentBet ? CurrentBet : MaxAmountLost;
-                CurrentBet = CurrentBet*2<MaximumBet?CurrentBet*2:MaximumBet;
-            }
-
-            if (SpinWhenLostAllMoney == 0 && CurrentBankroll <= 0) {
-                SpinWhenLostAllMoney = CurrentNumSpins;
-            }
-            if (CurrentBankroll > MaxBankroll) {
-                MaxBankroll = CurrentBankroll;
-            }
-            if (CurrentBankroll < MinBankroll) {
-                MinBankroll = CurrentBankroll;
-            }
-            AverageBankroll = SumPreviousBankrolls / CurrentNumSpins;
-            if (MaxBetPlayed < startBet) {
-                MaxBetPlayed = startBet;
-            }
-
-            if (EnableCsvWriter) {
-                await WriteCsvLineAsync(cell, startBankroll, startBet, winOrLoss,payout);
-            }
+        protected override long GetNetResult(GameCell cell, long bet) {
+            var (green, sixLine, high) = SplitBet(bet);
+            long returned = cell switch {
+                { Color: GameCellColor.Green } => green * (GreenPayoutMultiplier + 1),
+                { Value: >= 19 and <= 36 } => high * 2,
+                { Value: >= 13 and <= 18 } => sixLine * 6,
+                _ => 0
+            };
+            return returned - bet;
         }
     }
 }

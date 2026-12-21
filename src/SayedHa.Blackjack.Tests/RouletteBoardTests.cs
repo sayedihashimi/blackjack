@@ -24,8 +24,6 @@ namespace SayedHa.Blackjack.Tests {
     public class RouletteBoardTests {
         [Fact]
         public void CreateBoard_Default() {
-            var player = new RoulettePlayer();
-
             var board = Board.BuildBoard(new GameSettings());
 
             Assert.NotNull(board);
@@ -40,6 +38,46 @@ namespace SayedHa.Blackjack.Tests {
             // last two are green
             Assert.Equal(GameCellColor.Green, board.Cells[^1].Color);
             Assert.Equal(GameCellColor.Green, board.Cells[^2].Color);
+        }
+
+        [Fact]
+        public void CreateBoard_UsesTheColorsOfARealWheel() {
+            var board = Board.BuildBoard(new GameSettings());
+            int[] red = { 1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36 };
+
+            foreach (var cell in board.Cells!.Where(c => c.Value <= 36)) {
+                var expected = red.Contains(cell.Value) ? GameCellColor.Red : GameCellColor.Black;
+                Assert.True(expected == cell.Color, $"{cell.Value} should be {expected}");
+            }
+            Assert.Equal(18, board.Cells!.Count(c => c.Color == GameCellColor.Red));
+            Assert.Equal(18, board.Cells!.Count(c => c.Color == GameCellColor.Black));
+            // on a real wheel 11 is black and 12 is red; a board that alternates colors has them the other way round
+            Assert.Equal(GameCellColor.Black, board.Cells!.Single(c => c.Value == 11).Color);
+            Assert.Equal(GameCellColor.Red, board.Cells!.Single(c => c.Value == 12).Color);
+        }
+
+        [Fact]
+        public void CreateBoard_European() {
+            var settings = new GameSettings();
+            settings.SetRouletteType(RouletteType.European);
+
+            var board = Board.BuildBoard(settings);
+
+            Assert.Equal(37, board.Cells!.Count);
+            Assert.Equal("0", board.Cells!.Single(c => c.Color == GameCellColor.Green).Text);
+            Assert.Equal(35, settings.GetGreenPayoutMultiplier());
+            Assert.Equal(17, new GameSettings().GetGreenPayoutMultiplier());
+        }
+
+        [Fact]
+        public void GameCell_GroupMaskMatchesGroups() {
+            var board = Board.BuildBoard(new GameSettings());
+
+            foreach (var cell in board.Cells!) {
+                foreach (GameCellGroup group in Enum.GetValues<GameCellGroup>()) {
+                    Assert.Equal(cell.CellGroups.Contains(group), cell.IsInGroup(group));
+                }
+            }
         }
     }
 }

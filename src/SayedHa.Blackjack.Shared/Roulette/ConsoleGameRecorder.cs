@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
 namespace SayedHa.Blackjack.Shared.Roulette {
-    public class ConsoleGameRecorder : GameRecorderBase {
+    public sealed class ConsoleGameRecorder : GameRecorderBase {
         public ConsoleGameRecorder() : base() {
             EnableFileOutput = false;
         }
@@ -21,11 +21,7 @@ namespace SayedHa.Blackjack.Shared.Roulette {
 
         public override bool IsBankrupt => false;
 
-        public override Task RecordSpinAsync(GameCell cell) {
-            RecordSpin(cell);
-            return Task.CompletedTask;
-        }
-        public void RecordSpin(GameCell cell) {
+        public override void RecordSpin(GameCell cell) {
             if (Enabled) {
                 Console.WriteLine(cell.ToString());
             }

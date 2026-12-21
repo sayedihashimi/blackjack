@@ -16,10 +16,15 @@ using System.Diagnostics;
 
 namespace SayedHa.Blackjack.Shared.Roulette {
     public class RouletteGameController {
-        public RouletteGameController(GameSettings gameSettings, string outputPath, string filenamePrefix) {
+        /// <summary>
+        /// Per-spin csv files take about 100 MB per million spins; above this many spins a warning is shown.
+        /// </summary>
+        public const int LargeCsvSpinCount = 1_000_000;
+
+        public RouletteGameController(GameSettings gameSettings, string outputPath, string? filenamePrefix) {
             GameSettings = gameSettings;
             this.OutputPath = outputPath;
-            this.FilenamePrefix = filenamePrefix;
+            this.FilenamePrefix = filenamePrefix ?? string.Empty;
 
             InitFromGameSettings();
 
@@ -35,71 +40,79 @@ namespace SayedHa.Blackjack.Shared.Roulette {
         protected void InitFromGameSettings() {
             Debug.Assert(GameSettings != null);
             Debug.Assert(!string.IsNullOrEmpty(OutputPath));
-            Debug.Assert(!string.IsNullOrEmpty(FilenamePrefix));
 
             if (GameSettings.EnableConsoleLogger) {
-                Recorders.Add(new ConsoleGameRecorder());
+                AddGameRecorder(new ConsoleGameRecorder());
             }
 
             if (GameSettings.EnableCsvFileOutput) {
-                Recorders.Add(new CsvGameRecorder(OutputPath, FilenamePrefix));
+                AddGameRecorder(new CsvGameRecorder(OutputPath, FilenamePrefix));
             }
             if (GameSettings.EnableNumberDetails) {
-                Recorders.Add(new NumberDetailsRecorder(GameSettings, OutputPath, FilenamePrefix));
+                AddGameRecorder(new NumberDetailsRecorder(GameSettings, OutputPath, FilenamePrefix));
             }
 
             if (GameSettings.EnableMartingale) {
-                Recorders.Add(new MartingaleBettingRecorder(OutputPath, FilenamePrefix, GameCellColor.Black, GameSettings.MinimumBet, GameSettings.InitialBankroll, true) {
+                AddGameRecorder(new MartingaleBettingRecorder(OutputPath, FilenamePrefix, GameCellColor.Black, GameSettings.MinimumBet, GameSettings.InitialBankroll, true) {
                     MaximumBet = GameSettings.MaximumBet,
                     AllowNegativeBankroll = GameSettings.AllowNegativeBankroll
                 });
-                Recorders.Add(new MartingaleBettingRecorder(OutputPath, FilenamePrefix, GameCellColor.Red, GameSettings.MinimumBet, GameSettings.InitialBankroll, false) {
+                AddGameRecorder(new MartingaleBettingRecorder(OutputPath, FilenamePrefix, GameCellColor.Red, GameSettings.MinimumBet, GameSettings.InitialBankroll, false) {
                     MaximumBet = GameSettings.MaximumBet,
                     AllowNegativeBankroll = GameSettings.AllowNegativeBankroll
                 });
             }
             if (GameSettings.EnableGreen) {
-                Recorders.Add(new GreenMethodRecorder(OutputPath, FilenamePrefix, GameSettings.MinimumBet, GameSettings.InitialBankroll, true) {
+                AddGameRecorder(new GreenMethodRecorder(OutputPath, FilenamePrefix, GameSettings.MinimumBet, GameSettings.InitialBankroll, true) {
                     MaximumBet = GameSettings.MaximumBet,
                     AllowNegativeBankroll = GameSettings.AllowNegativeBankroll
                 });
-                Recorders.Add(new GreenAgressiveMethodRecorder(OutputPath, FilenamePrefix, GameSettings.MinimumBet, GameSettings.InitialBankroll, true) {
+                AddGameRecorder(new GreenAgressiveMethodRecorder(OutputPath, FilenamePrefix, GameSettings.MinimumBet, GameSettings.InitialBankroll, true) {
                     MaximumBet = GameSettings.MaximumBet,
                     AllowNegativeBankroll = GameSettings.AllowNegativeBankroll
                 });
             }
             if (GameSettings.EnableBondMartingale) {
-                Recorders.Add(new BondMartingaleBettingRecorder(OutputPath, FilenamePrefix, GameSettings.MinimumBet, GameSettings.InitialBankroll, true) {
+                AddGameRecorder(new BondMartingaleBettingRecorder(OutputPath, FilenamePrefix, GameSettings.MinimumBet, GameSettings.InitialBankroll, true) {
                     MaximumBet = GameSettings.MaximumBet,
                     AllowNegativeBankroll = GameSettings.AllowNegativeBankroll
                 });
             }
 
-            // csv with stats always needs to be added for the summary
+            // always add the csv stats recorder because it creates the summary file
             var csvWithStatsRecorder = new CsvWithStatsGameRecorder(OutputPath, FilenamePrefix);
             csvWithStatsRecorder.EnableWriteCsvFile = GameSettings.EnableCsvFileOutput;
-            Recorders.Add(csvWithStatsRecorder);
+            AddGameRecorder(csvWithStatsRecorder);
         }
 
+        /// <summary>
+        /// Adds a recorder and applies the game settings that every recorder shares.
+        /// </summary>
         public void AddGameRecorder(IGameRecorder recorder) {
+            recorder.StopWhenBankrupt = GameSettings.StopWhenBankrupt;
+            if (recorder is MartingaleBettingRecorder bettingRecorder) {
+                bettingRecorder.GreenPayoutMultiplier = GameSettings.GetGreenPayoutMultiplier();
+            }
             Recorders.Add(recorder);
-            if (recorder is IGameRollupRecorder) {
-                recorder.StopWhenBankrupt = GameSettings.StopWhenBankrupt;
-                RollupRecorders.Add((IGameRollupRecorder)recorder);
+            if (recorder is IGameRollupRecorder rollupRecorder) {
+                RollupRecorders.Add(rollupRecorder);
             }
         }
 
         public async Task PlayAll() {
             Console.WriteLine($"Starting play for {GameSettings.NumberOfSpins} spins of {GameSettings.RouletteType} roulette.");
+            if (GameSettings.EnableCsvFileOutput && GameSettings.NumberOfSpins >= LargeCsvSpinCount) {
+                Console.WriteLine($"Warning: csv output is enabled, the per-spin csv files will take about {GameSettings.NumberOfSpins / 10_000:N0} MB each.");
+            }
 
-            var player = new RoulettePlayer();
-            await player.PlayAsync(Board, GameSettings, Recorders);
+            var player = new RoulettePlayer(GameSettings.Seed);
+            player.Play(Board, GameSettings.NumberOfSpins, Recorders);
 
             foreach (var recorder in Recorders) {
                 await recorder.GameCompleted();
-                if(recorder is IConsoleSummaryGameRecorder) {
+                if(recorder is IConsoleSummaryGameRecorder summaryRecorder) {
                     using var sw = new StreamWriter(Console.OpenStandardOutput());
-                    await ((IConsoleSummaryGameRecorder)recorder).WriteTextSummaryToAsync(sw);
+                    await summaryRecorder.WriteTextSummaryToAsync(sw);
                     Console.WriteLine();
                     sw.Flush();
                 }
@@ -113,37 +126,34 @@ namespace SayedHa.Blackjack.Shared.Roulette {
                 recorder.EnableFileOutput = false;
             }
 
-            // need to create a StreamWriter to a new file for each rolluprecorder
+            // create a file for each rollup recorder
             var recorderWriterMap = new Dictionary<IGameRollupRecorder, StreamWriter>();
-            foreach (var rollupRecorder in RollupRecorders) {
-                string filepath = Path.Combine(OutputPath, !string.IsNullOrEmpty(FilenamePrefix) ? $"{FilenamePrefix}{rollupRecorder.GetMethodCompactName()}-rollup.csv" : $"{rollupRecorder.GetMethodCompactName()}-rollup.csv");
-                Console.WriteLine($"filepath: {filepath}");
-                var stream = new StreamWriter(filepath, false);
-                // without this some of the content wasn't making it into the file for some reason
-                stream.AutoFlush = true;
-                recorderWriterMap.Add(rollupRecorder, stream);
-            }
-
-            var player = new RoulettePlayer();
-            // play game and write content
-            foreach (var rollupRecorder in RollupRecorders) {
-                await rollupRecorder.WriteGameSummaryHeaderToAsync(recorderWriterMap[rollupRecorder]);
-            }
-            for (int i = 0; i < numGames; i++) {
-                await player.PlayAsync(Board, GameSettings, Recorders);
-
+            try {
                 foreach (var rollupRecorder in RollupRecorders) {
-                    await rollupRecorder.WriteGameSummaryToAsync(recorderWriterMap[rollupRecorder]);
-                    rollupRecorder.Reset();
+                    string filepath = Path.Combine(OutputPath, $"{FilenamePrefix}{rollupRecorder.GetMethodCompactName()}-rollup.csv");
+                    Console.WriteLine($"filepath: {filepath}");
+                    var stream = new StreamWriter(filepath, false);
+                    recorderWriterMap.Add(rollupRecorder, stream);
+                }
+
+                var player = new RoulettePlayer(GameSettings.Seed);
+                foreach (var rollupRecorder in RollupRecorders) {
+                    await rollupRecorder.WriteGameSummaryHeaderToAsync(recorderWriterMap[rollupRecorder]);
+                }
+                for (int i = 0; i < numGames; i++) {
+                    player.Play(Board, GameSettings.NumberOfSpins, Recorders);
+
+                    foreach (var rollupRecorder in RollupRecorders) {
+                        await rollupRecorder.WriteGameSummaryToAsync(recorderWriterMap[rollupRecorder]);
+                        rollupRecorder.Reset();
+                    }
                 }
             }
-
-            // flush/dispose all the streams
-            foreach (var key in recorderWriterMap.Keys) {
-                var rollupRecorderStream = recorderWriterMap[key];
-                await rollupRecorderStream.FlushAsync();
-
-                rollupRecorderStream.Dispose();
+            finally {
+                foreach (var stream in recorderWriterMap.Values) {
+                    await stream.FlushAsync();
+                    await stream.DisposeAsync();
+                }
             }
         }
     }
