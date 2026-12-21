@@ -14,6 +14,7 @@
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
 using SayedHa.Blackjack.Shared.Roulette;
 using SayedHa.Blackjack.Tests.TestSupport;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -30,7 +31,7 @@ namespace SayedHa.Blackjack.Tests {
     public class RouletteRecorderTests {
         private static readonly Board AmericanBoard = Board.BuildBoard(new GameSettings());
 
-        // the board starts at 1 and alternates red and black, then adds the green cells
+        // on a real wheel 1 is red and 2 is black; the green cells are added after 36
         private static GameCell Red => Cell("1");
         private static GameCell Black => Cell("2");
         private static GameCell Zero => Cell("0");
@@ -280,6 +281,384 @@ namespace SayedHa.Blackjack.Tests {
                 "t-summary.txt",
             }, files);
             Assert.Equal(26, TestFiles.ReadSharedLines(folder.Combine("t-game.csv")).Length);
+        }
+
+        private static string[] CsvLines(TempFolder folder, string file) =>
+            TestFiles.ReadSharedLines(folder.Combine(file)).Skip(1).ToArray();
+
+        // ---------------------------------------------------------------- #61 max bet placed
+
+        [Fact]
+        public async Task Test_Martingale_MaxBetPlacedIsTheLargestBetPlaced() {
+            var recorder = new MartingaleBettingRecorder("unused", "t-", GameCellColor.Black, minimumBet: 1, initialBankroll: 100, enableCsvWriter: false) {
+                EnableFileOutput = false
+            };
+
+            // bets 1, 2, 4; the next bet would be 8
+            await SpinAsync(recorder, Red, Red, Red);
+
+            var summary = await GetTextSummaryAsync(recorder);
+            Assert.Contains("  max bet placed:                    $4", summary);
+        }
+
+        // ---------------------------------------------------------------- #55 green payout
+
+        [Fact]
+        public async Task Test_Green_PaysThirtyFiveToOneOnEuropean() {
+            using var folder = new TempFolder();
+            var recorder = new GreenMethodRecorder(folder.FullPath, "t-", minimumBet: 1, initialBankroll: 100, enableCsvWriter: true) {
+                GreenPayoutMultiplier = 35
+            };
+
+            await SpinAsync(recorder, Red, Zero);
+            await recorder.GameCompleted();
+            recorder.Dispose();
+
+            Assert.Equal(new[] { "1,1,100,1,Loss,-1", "2,0,99,1,Win,35" }, CsvLines(folder, "t-green-details.csv"));
+        }
+
+        [Theory]
+        [InlineData(RouletteType.American, 17)]
+        [InlineData(RouletteType.European, 35)]
+        public void Test_GameController_SetsGreenPayoutFromTheWheel(RouletteType rouletteType, int expected) {
+            using var folder = new TempFolder();
+            var settings = new GameSettings { EnableGreen = true, EnableBondMartingale = true, EnableMartingale = true, InitialBankroll = 100 };
+            settings.SetRouletteType(rouletteType);
+
+            var controller = new RouletteGameController(settings, folder.FullPath, "t-");
+
+            var bettingRecorders = controller.Recorders.OfType<MartingaleBettingRecorder>().ToList();
+            Assert.Equal(5, bettingRecorders.Count);
+            Assert.All(bettingRecorders, r => Assert.Equal(expected, r.GreenPayoutMultiplier));
+        }
+
+        // ---------------------------------------------------------------- #56 Reset
+
+        [Fact]
+        public async Task Test_Green_ResetStartsTheNextGameLikeTheFirst() {
+            var recorder = new GreenMethodRecorder("unused", "t-", minimumBet: 5, initialBankroll: 3000, enableCsvWriter: false) {
+                EnableFileOutput = false
+            };
+
+            await SpinAsync(recorder, Red, Red);
+            var firstGame = await GetRollupLinesAsync(recorder);
+            recorder.Reset();
+            await SpinAsync(recorder, Red, Red);
+            var secondGame = await GetRollupLinesAsync(recorder);
+
+            Assert.Equal(firstGame, secondGame);
+            // the second bet is 5, not a bet sized from the whole bankroll
+            Assert.StartsWith("5,5,3000,2990,", secondGame[1]);
+        }
+
+        // ---------------------------------------------------------------- #59 green aggressive
+
+        [Fact]
+        public async Task Test_GreenAggressive_GoesBackToMinimumBetAfterAWinBelowInitialBankroll() {
+            using var folder = new TempFolder();
+            var recorder = new GreenAgressiveMethodRecorder(folder.FullPath, "t-", minimumBet: 5, initialBankroll: 3000, enableCsvWriter: true) {
+                MaximumBet = 10
+            };
+
+            var spins = Enumerable.Repeat(Red, 40).Append(Zero).Append(Red).ToArray();
+            await SpinAsync(recorder, spins);
+            await recorder.GameCompleted();
+            recorder.Dispose();
+
+            var lines = CsvLines(folder, "t-greenagro-details.csv");
+            Assert.EndsWith(",Win,170", lines[^2]);
+            // the bankroll is below 3000 after the win, so the next bet is the minimum bet
+            Assert.Equal("5", lines[^1].Split(',')[3]);
+        }
+
+        // ---------------------------------------------------------------- #58 and #67 bond martingale
+
+        [Theory]
+        [InlineData(1, 0, 0, 1)]
+        [InlineData(10, 0, 2, 8)]
+        [InlineData(20, 1, 5, 14)]
+        [InlineData(40, 2, 10, 28)]
+        [InlineData(33, 1, 8, 24)]
+        public void Test_BondMartingale_SplitsTheWholeBet(long bet, long green, long sixLine, long high) {
+            Assert.Equal((green, sixLine, high), BondMartingaleBettingRecorder.SplitBet(bet));
+        }
+
+        [Fact]
+        public async Task Test_BondMartingale_PlaysEveryChipWithAMinimumBetOfOne() {
+            using var folder = new TempFolder();
+            var recorder = new BondMartingaleBettingRecorder(folder.FullPath, "t-", minimumBet: 1, initialBankroll: 100, enableCsvWriter: true);
+
+            await SpinAsync(recorder, Cell("25"), Cell("15"), Zero);
+            await recorder.GameCompleted();
+            recorder.Dispose();
+
+            // a bet of 1 is all on 19 - 36
+            Assert.Equal(new[] {
+                "1,25,100,1,Win,1",
+                "2,15,101,1,Loss,-1",
+                "3,0,100,2,Loss,-2",
+            }, CsvLines(folder, "t-bondmartingale-details.csv"));
+        }
+
+        [Fact]
+        public async Task Test_BondMartingale_GreenHitOnAmericanIsALoss() {
+            using var folder = new TempFolder();
+            var recorder = new BondMartingaleBettingRecorder(folder.FullPath, "t-", minimumBet: 20, initialBankroll: 1000, enableCsvWriter: true);
+
+            await SpinAsync(recorder, Cell("15"), Zero, Cell("25"));
+            await recorder.GameCompleted();
+            recorder.Dispose();
+
+            Assert.Equal(new[] {
+                // 5 on 13 - 18 returns 30
+                "1,15,1000,20,Win,10",
+                // 1 on 0/00 returns 18 of the 20 bet, so the bet doubles
+                "2,0,1010,20,Loss,-2",
+                // 28 on 19 - 36 returns 56
+                "3,25,1008,40,Win,16",
+            }, CsvLines(folder, "t-bondmartingale-details.csv"));
+        }
+
+        [Fact]
+        public async Task Test_BondMartingale_GreenHitOnEuropeanIsAWin() {
+            using var folder = new TempFolder();
+            var recorder = new BondMartingaleBettingRecorder(folder.FullPath, "t-", minimumBet: 20, initialBankroll: 1000, enableCsvWriter: true) {
+                GreenPayoutMultiplier = 35
+            };
+
+            await SpinAsync(recorder, Zero);
+            await recorder.GameCompleted();
+            recorder.Dispose();
+
+            Assert.Equal(new[] { "1,0,1000,20,Win,16" }, CsvLines(folder, "t-bondmartingale-details.csv"));
+        }
+
+        // ---------------------------------------------------------------- #57 group stats
+
+        [Fact]
+        public async Task Test_CsvWithStats_GreenSpinUpdatesTheColorCounters() {
+            using var folder = new TempFolder();
+            var recorder = new CsvWithStatsGameRecorder(folder.FullPath, "t-");
+
+            await SpinAsync(recorder, Red, Zero);
+            await recorder.GameCompleted();
+            recorder.Dispose();
+
+            Assert.Equal(0, recorder.SpinsSinceLastGreen);
+            Assert.Equal(1, recorder.SpinsSinceLastRed);
+            Assert.Equal(2, recorder.SpinsSinceLastBlack);
+            Assert.StartsWith("0,Green,1,2,0,0,0,1,Green,", CsvLines(folder, "t-stats.csv")[1]);
+        }
+
+        [Fact]
+        public async Task Test_CsvWithStats_AveragesAndStandardDeviation() {
+            var recorder = new CsvWithStatsGameRecorder("unused", "t-") { EnableFileOutput = false };
+
+            await SpinAsync(recorder, Black, Black, Red, Zero);
+
+            // spins since green: 1, 2, 3, 0
+            Assert.Equal(1.5, recorder.GetAverageSpinsSince(GameCellGroup.Green), 10);
+            Assert.Equal(Math.Sqrt(14.0 / 4 - 1.5 * 1.5), recorder.GetStandardDeviationSpinsSince(GameCellGroup.Green), 10);
+            // consecutive black: 1, 2, 0, 0
+            Assert.Equal(0.75, recorder.GetAverageConsecutive(GameCellGroup.Black), 10);
+            Assert.Equal(3, recorder.GetMaxSpinsSince(GameCellGroup.Green));
+            Assert.Equal(2, recorder.GetMaxConsecutive(GameCellGroup.Black));
+        }
+
+        [Fact]
+        public async Task Test_CsvWithStats_ResetClearsEverything() {
+            var recorder = new CsvWithStatsGameRecorder("unused", "t-") { EnableFileOutput = false };
+
+            await SpinAsync(recorder, Black, Black, Red, Zero);
+            var firstGame = await GetRollupLinesAsync(recorder);
+            recorder.Reset();
+            Assert.Equal(0, recorder.NumberOfSpins);
+            Assert.Equal(0, recorder.SpinsSinceLastBlack);
+            await SpinAsync(recorder, Black, Black, Red, Zero);
+            var secondGame = await GetRollupLinesAsync(recorder);
+
+            Assert.Equal(firstGame, secondGame);
+        }
+
+        [Fact]
+        public void Test_CsvWithStats_SumOfSquaresDoesNotOverflow() {
+            var recorder = new CsvWithStatsGameRecorder("unused", "t-") { EnableFileOutput = false };
+
+            // 100,000 spins without green: the sum of squares is about 3.3e14, far past int.MaxValue
+            for (int i = 0; i < 100_000; i++) {
+                recorder.RecordSpin(Red);
+            }
+
+            Assert.True(recorder.GetStandardDeviationSpinsSince(GameCellGroup.Green) > 28_000);
+            Assert.Equal(50_000.5, recorder.GetAverageSpinsSince(GameCellGroup.Green), 6);
+        }
+
+        // ---------------------------------------------------------------- number details
+
+        [Fact]
+        public async Task Test_NumberDetails_SpinsSinceLastHit() {
+            var recorder = new NumberDetailsRecorder(new GameSettings(), "unused", "t-") { EnableFileOutput = false };
+
+            // 1 is missed for 3 spins between hits, then for 2 spins at the end
+            await SpinAsync(recorder, Red, Black, Black, Black, Red, Black, Black);
+            var lines = await GetRollupLinesAsync(recorder);
+
+            Assert.Contains("'1',2,3,1,0,0", lines);
+            // 2 is hit on spins 2, 3, 4, 6 and 7
+            Assert.Contains("'2',5,1,3,3,1", lines);
+            // never hit: missed for all 7 spins
+            Assert.Contains("'3',0,7,0,0,0", lines);
+        }
+
+        [Fact]
+        public async Task Test_NumberDetails_ResetClearsEverything() {
+            var recorder = new NumberDetailsRecorder(new GameSettings(), "unused", "t-") { EnableFileOutput = false };
+
+            await SpinAsync(recorder, Red, Red, Black);
+            var firstGame = await GetRollupLinesAsync(recorder);
+            recorder.Reset();
+            await SpinAsync(recorder, Red, Red, Black);
+            var secondGame = await GetRollupLinesAsync(recorder);
+
+            Assert.Equal(firstGame, secondGame);
+        }
+
+        // ---------------------------------------------------------------- #62 controller
+
+        [Fact]
+        public async Task Test_GameController_RollupWritesFilesForBuiltInRecorders() {
+            using var folder = new TempFolder();
+            var settings = new GameSettings {
+                NumberOfSpins = 50,
+                EnableNumberDetails = true,
+                EnableMartingale = true,
+                EnableBondMartingale = true,
+                EnableGreen = true,
+                InitialBankroll = 1000,
+                MinimumBet = 5,
+                Seed = 1,
+            };
+            var controller = new RouletteGameController(settings, folder.FullPath, "t-");
+
+            await controller.PlayRollup(3);
+
+            var files = Directory.GetFiles(folder.FullPath).Select(Path.GetFileName).OrderBy(f => f).ToArray();
+            Assert.Equal(new[] {
+                "t-bondmartingale-rollup.csv",
+                "t-green-rollup.csv",
+                "t-greenagro-rollup.csv",
+                "t-groupstats-rollup.csv",
+                "t-martingale-Black-rollup.csv",
+                "t-martingale-Red-rollup.csv",
+                "t-number-details-rollup.csv",
+            }, files);
+            Assert.Equal(4, TestFiles.ReadSharedLines(folder.Combine("t-martingale-Black-rollup.csv")).Length);
+            Assert.Equal(1 + 3 * 11, TestFiles.ReadSharedLines(folder.Combine("t-groupstats-rollup.csv")).Length);
+            Assert.Equal(1 + 3 * 38, TestFiles.ReadSharedLines(folder.Combine("t-number-details-rollup.csv")).Length);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Test_GameController_AppliesStopWhenBankruptToBuiltInRecorders(bool stopWhenBankrupt) {
+            using var folder = new TempFolder();
+            var settings = new GameSettings {
+                EnableMartingale = true, EnableBondMartingale = true, EnableGreen = true, EnableNumberDetails = true,
+                StopWhenBankrupt = stopWhenBankrupt,
+            };
+
+            var controller = new RouletteGameController(settings, folder.FullPath, "t-");
+
+            Assert.All(controller.Recorders, r => Assert.Equal(stopWhenBankrupt, r.StopWhenBankrupt));
+        }
+
+        // ---------------------------------------------------------------- #64 files
+
+        [Fact]
+        public async Task Test_GameController_WritesCompleteFilesAndClosesThem() {
+            using var folder = new TempFolder();
+            var settings = new GameSettings {
+                NumberOfSpins = 5000,
+                EnableCsvFileOutput = true,
+                EnableNumberDetails = true,
+                EnableMartingale = true,
+                EnableGreen = true,
+                EnableBondMartingale = true,
+                InitialBankroll = 1_000_000,
+                MinimumBet = 5,
+                Seed = 1,
+            };
+
+            await new RouletteGameController(settings, folder.FullPath, "t-").PlayAll();
+
+            foreach (var file in Directory.GetFiles(folder.FullPath)) {
+                // throws if any recorder left the file open
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            }
+            Assert.Equal(5001, File.ReadAllLines(folder.Combine("t-stats.csv")).Length);
+            Assert.Equal(5001, File.ReadAllLines(folder.Combine("t-game.csv")).Length);
+            Assert.Equal(5001, File.ReadAllLines(folder.Combine("t-martingale-Black-details.csv")).Length);
+        }
+
+        [Fact]
+        public async Task Test_Martingale_SummaryIsReplacedOnRerun() {
+            using var folder = new TempFolder();
+            for (int run = 0; run < 2; run++) {
+                using var recorder = new MartingaleBettingRecorder(folder.FullPath, "t-", GameCellColor.Black, minimumBet: 1, initialBankroll: 100, enableCsvWriter: true);
+                await SpinAsync(recorder, Black, Red);
+                await recorder.GameCompleted();
+            }
+
+            var summary = File.ReadAllText(folder.Combine("t-martingale-Black.txt"));
+            Assert.Single(summary.Split("Martingale betting method").Skip(1));
+            Assert.Equal(3, File.ReadAllLines(folder.Combine("t-martingale-Black-details.csv")).Length);
+        }
+
+        [Fact]
+        public void Test_Recorders_FilePathsWithoutAPrefixKeepTheirExtension() {
+            Assert.Equal(Path.Combine("out", "martingale-Black-details.csv"),
+                new MartingaleBettingRecorder("out", null, GameCellColor.Black, 1, 100, true).GetCsvFilepath());
+            Assert.Equal(Path.Combine("out", "green-details.csv"), new GreenMethodRecorder("out", null, 1, 100, true).GetCsvFilepath());
+            Assert.Equal(Path.Combine("out", "bondmartingale-details.csv"), new BondMartingaleBettingRecorder("out", "", 1, 100, true).GetCsvFilepath());
+            Assert.Equal(Path.Combine("out", "stats.csv"), new CsvWithStatsGameRecorder("out", null).GetCsvFilePath());
+        }
+
+        // ---------------------------------------------------------------- #65 seed and early stop
+
+        [Fact]
+        public void Test_RoulettePlayer_SameSeedGivesSameSpins() {
+            var first = new RoulettePlayer(seed: 7);
+            var second = new RoulettePlayer(seed: 7);
+
+            var a = Enumerable.Range(0, 100).Select(_ => first.GetRandomNum(38)).ToArray();
+            var b = Enumerable.Range(0, 100).Select(_ => second.GetRandomNum(38)).ToArray();
+
+            Assert.Equal(a, b);
+        }
+
+        [Fact]
+        public void Test_RoulettePlayer_StopsWhenEveryStrategyIsBankrupt() {
+            var martingale = new MartingaleBettingRecorder("unused", "t-", GameCellColor.Black, minimumBet: 1, initialBankroll: 3, enableCsvWriter: false) {
+                EnableFileOutput = false
+            };
+
+            long played = new RoulettePlayer(seed: 1).Play(AmericanBoard, 100_000, new List<IGameRecorder> { martingale });
+
+            Assert.True(martingale.IsBankrupt);
+            Assert.True(played < 100_000);
+        }
+
+        [Fact]
+        public void Test_RoulettePlayer_KeepsSpinningWhileAStatsRecorderIsPresent() {
+            var martingale = new MartingaleBettingRecorder("unused", "t-", GameCellColor.Black, minimumBet: 1, initialBankroll: 3, enableCsvWriter: false) {
+                EnableFileOutput = false
+            };
+            var stats = new CsvWithStatsGameRecorder("unused", "t-") { EnableFileOutput = false };
+
+            long played = new RoulettePlayer(seed: 1).Play(AmericanBoard, 10_000, new List<IGameRecorder> { martingale, stats });
+
+            Assert.Equal(10_000, played);
+            Assert.Equal(10_000, stats.NumberOfSpins);
         }
     }
 }

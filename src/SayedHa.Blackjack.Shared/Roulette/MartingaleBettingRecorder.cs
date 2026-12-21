@@ -12,21 +12,19 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace SayedHa.Blackjack.Shared.Roulette {
     /// <summary>
     /// Ref: https://edge.twinspires.com/casino-news/martingale-betting-system-in-roulette-and-blackjack-a-complete-guide/
-    /// 'Following the Martingale system in roulette is simple. Start with a low bet amount of, for example, $1. 
-    /// If you win, repeat. But if you lose, bet $2 next time. You keep doubling your bet amount until you win again. 
+    /// 'Following the Martingale system in roulette is simple. Start with a low bet amount of, for example, $1.
+    /// If you win, repeat. But if you lose, bet $2 next time. You keep doubling your bet amount until you win again.
     /// Once you do, you go back to $1 and start over.'
+    ///
+    /// This class also holds the bookkeeping shared by the other betting recorders: subclasses
+    /// change what a spin pays (<see cref="GetNetResult"/>) and how the next bet is sized
+    /// (<see cref="GetNextBetAmount"/>).
     /// </summary>
     public class MartingaleBettingRecorder : GameRecorderBase, IGameRollupRecorder,IConsoleSummaryGameRecorder {
-        public MartingaleBettingRecorder(string outputPath, string filenamePrefix, GameCellColor selectedColor, int minimumBet, long initialBankroll, bool enableCsvWriter) {
+        public MartingaleBettingRecorder(string outputPath, string? filenamePrefix, GameCellColor selectedColor, int minimumBet, long initialBankroll, bool enableCsvWriter) {
             OutputPath = outputPath;
             FilenamePrefix = filenamePrefix;
             MinimumBet = minimumBet;
@@ -51,6 +49,12 @@ namespace SayedHa.Blackjack.Shared.Roulette {
             }
         }
 
+        /// <summary>
+        /// What a winning bet on all the green cells pays, to 1. Defaults to American (17:1);
+        /// the controller sets it from the GameSettings.
+        /// </summary>
+        public int GreenPayoutMultiplier { get; set; } = 17;
+
         protected int BetMultiplier { get; init; } = 2;
         protected long MaxBetPlayed { get; set; }
 
@@ -74,13 +78,15 @@ namespace SayedHa.Blackjack.Shared.Roulette {
         protected long CurrentNumSpins { get; set; }
         protected bool IsInitalized { get; set; } = false;
 
-        public virtual string GetFilepath() => Path.Combine(OutputPath!, !string.IsNullOrEmpty(FilenamePrefix) ? $"{FilenamePrefix}{GetMethodCompactName()}.txt" : $"{GetMethodCompactName()}.txt");
-        public virtual string GetCsvFilepath() => Path.Combine(OutputPath!, !string.IsNullOrEmpty(FilenamePrefix) ? $"{FilenamePrefix}{GetMethodCompactName()}-details.csv" : $"{GetMethodCompactName()}-details");
+        public virtual string GetFilepath() => GetOutputFilePath($"{GetMethodCompactName()}.txt");
+        public virtual string GetCsvFilepath() => GetOutputFilePath($"{GetMethodCompactName()}-details.csv");
 
         protected StreamWriter? CsvWriter { get; set; }
+        private readonly CsvLineBuilder _line = new CsvLineBuilder();
         public long SumPreviousBankrolls { get; protected set; }
 
         public override bool IsBankrupt => CurrentBankroll <= 0;
+        public override bool IsObserver => false;
 
         public override void Reset() {
             base.Reset();
@@ -88,7 +94,7 @@ namespace SayedHa.Blackjack.Shared.Roulette {
             CurrentBet = MinimumBet;
             MaxBetPlayed = 0;
             CurrentBankroll = InitialBankroll;
-            BankrollOnLastWin = 0;
+            BankrollOnLastWin = InitialBankroll;
             MaxBankroll = InitialBankroll;
             MinBankroll = InitialBankroll;
             AverageBankroll = InitialBankroll;
@@ -102,60 +108,52 @@ namespace SayedHa.Blackjack.Shared.Roulette {
             CurrentNumConsecutiveLosses = 0;
         }
 
-        public async Task InitalizeAsync() {
+        public void Initalize() {
             if (!EnableFileOutput) { return; }
 
             IsInitalized = true;
             if (string.IsNullOrEmpty(GetCsvFilepath())) {
                 throw new ArgumentException($"Cannot initalize martingale csv writer because the csv filepath is empty");
             }
-            CsvWriter = new StreamWriter(GetCsvFilepath(), false);
-            await WriterHeaderAsync();
+            CsvWriter = CreateOutputFileWriter(GetCsvFilepath());
+            CsvWriter.WriteLine("'spin number','spin value',bankroll,bet,'win or loss',payout");
         }
-        public async Task WriterHeaderAsync() {
-            if (!EnableFileOutput) { return; }
-            await CsvWriter!.WriteLineAsync("'spin number','spin value',bankroll,bet,'win or loss',payout");
-        }
-        public async Task WriteCsvLineAsync(GameCell currentSpin, long startBankroll, long startBet, WinOrLoss winOrLoss, long payout) {
-            if (!EnableFileOutput || !EnableCsvWriter) { return; }
+        public void WriteCsvLine(GameCell currentSpin, long startBankroll, long startBet, WinOrLoss winOrLoss, long payout) {
+            if (!EnableCsvWriter) { return; }
             if (!IsInitalized) {
-                await InitalizeAsync();
+                Initalize();
             }
-            await CsvWriter!.WriteLineAsync($"{CurrentNumSpins},{currentSpin.Text},{startBankroll},{startBet},{winOrLoss},{payout}");
+            _line.Append(CurrentNumSpins).Append(',')
+                .Append(currentSpin.Text).Append(',')
+                .Append(startBankroll).Append(',')
+                .Append(startBet).Append(',')
+                .Append(winOrLoss == WinOrLoss.Win ? "Win" : "Loss").Append(',')
+                .Append(payout)
+                .WriteLineTo(CsvWriter!);
         }
 
-        public override async Task RecordSpinAsync(GameCell cell) {
+        public override void RecordSpin(GameCell cell) {
             if (StopWhenBankrupt && IsBankrupt) {
-                //if (SpinWhenLostAllMoney == 0 && CurrentBankroll <= 0) {
-                //    SpinWhenLostAllMoney = CurrentNumSpins;
-                //}
                 // ignore the spin
                 return;
             }
 
             CurrentNumSpins++;
             SumPreviousBankrolls += CurrentBankroll;
-            CurrentBet = CurrentBet < MaximumBet ? CurrentBet : MaximumBet;
-            if (!AllowNegativeBankroll && (CurrentBankroll - CurrentBet) < 0) {
-                CurrentBet = CurrentBankroll;
+
+            long bet = CurrentBet < MaximumBet ? CurrentBet : MaximumBet;
+            if (!AllowNegativeBankroll && (CurrentBankroll - bet) < 0) {
+                bet = Math.Max(CurrentBankroll, 0);
             }
-            // if you win, repeat the bet
-            // if you lose, double the bet
-            // once you win, reset bet amount to the initial bet amount
 
-            // collect the values that we need to write the csv line
             long startBankroll = CurrentBankroll;
-            long startBet = CurrentBet;
-            var winOrLoss = WinOrLoss.Loss;
-            var payout = (long)0;
-            if (cell.Color == SelectedColor) {
-                // won the bet
-                winOrLoss = WinOrLoss.Win;
-                // reset the bet amount back to the initial bet
-                payout = GetPayoutForWin(CurrentBet);
-                CurrentBankroll += payout;
-                BankrollOnLastWin = CurrentBankroll;
+            // the change in bankroll for this spin: positive when the spin paid more than the bet
+            long payout = GetNetResult(cell, bet);
+            var winOrLoss = payout > 0 ? WinOrLoss.Win : WinOrLoss.Loss;
+            CurrentBankroll += payout;
 
+            if (winOrLoss == WinOrLoss.Win) {
+                BankrollOnLastWin = CurrentBankroll;
                 MaxAmountWon = payout > MaxAmountWon ? payout : MaxAmountWon;
 
                 CurrentNumConsecutiveLosses = 0;
@@ -163,25 +161,16 @@ namespace SayedHa.Blackjack.Shared.Roulette {
                 MaxNumConsecutiveWins = MaxNumConsecutiveWins < CurrentNumConsecutiveWins ? CurrentNumConsecutiveWins : MaxNumConsecutiveWins;
             }
             else {
-                // lost the bet
-                winOrLoss = WinOrLoss.Loss;
-                payout = -1*CurrentBet;
-                CurrentBankroll -= CurrentBet;
-                if (SpinWhenLostAllMoney == 0 && CurrentBankroll <= 0) {
-                    SpinWhenLostAllMoney = CurrentNumSpins;
-                }
-
-                MaxAmountLost = MaxAmountLost < CurrentBet ? CurrentBet : MaxAmountLost;
-                // CurrentBet *= BetMultiplier;
+                MaxAmountLost = MaxAmountLost < -payout ? -payout : MaxAmountLost;
 
                 CurrentNumConsecutiveWins = 0;
                 CurrentNumConsecutiveLosses++;
                 MaxNumConsecutiveLosses = MaxNumConsecutiveLosses < CurrentNumConsecutiveLosses ? CurrentNumConsecutiveLosses : MaxNumConsecutiveLosses;
             }
 
-            CurrentBet = GetNextBetAmount(winOrLoss, CurrentBet, InitialBankroll, startBankroll);
-
-            // TODO: Should refactor this becuase this needs to be copied to most sub-classes
+            if (SpinWhenLostAllMoney == 0 && CurrentBankroll <= 0) {
+                SpinWhenLostAllMoney = CurrentNumSpins;
+            }
             if (CurrentBankroll > MaxBankroll) {
                 MaxBankroll = CurrentBankroll;
             }
@@ -189,38 +178,53 @@ namespace SayedHa.Blackjack.Shared.Roulette {
                 MinBankroll = CurrentBankroll;
             }
             AverageBankroll = SumPreviousBankrolls / CurrentNumSpins;
-            if (MaxBetPlayed < CurrentBet) {
-                MaxBetPlayed = CurrentBet;
+            if (MaxBetPlayed < bet) {
+                MaxBetPlayed = bet;
             }
 
-            if (EnableCsvWriter) {
-                await WriteCsvLineAsync(cell, startBankroll, startBet, winOrLoss, payout);
-            }
+            CurrentBet = GetNextBetAmount(winOrLoss, bet, InitialBankroll, startBankroll);
+
+            WriteCsvLine(cell, startBankroll, bet, winOrLoss, payout);
         }
+
+        /// <summary>
+        /// Returns the change in bankroll for a spin with the given bet: the winnings when the
+        /// bet wins, or a negative amount when it loses.
+        /// </summary>
+        protected virtual long GetNetResult(GameCell cell, long bet) =>
+            cell.Color == SelectedColor ? GetPayoutForWin(bet) : -bet;
+
         protected virtual long GetPayoutForWin(long currentBet) => currentBet;
 
         protected virtual long GetNextBetAmount(WinOrLoss spinResult, long currentBet, long intialBankroll, long currentBankroll) =>
             spinResult switch {
                 WinOrLoss.Win => MinimumBet,
-                WinOrLoss.Loss => currentBet * 2 < MaximumBet ? currentBet * 2 : MaximumBet,
+                WinOrLoss.Loss => currentBet * BetMultiplier < MaximumBet ? currentBet * BetMultiplier : MaximumBet,
                 _ => throw new ArgumentException(nameof(spinResult))
             };
         public virtual string GetMethodDisplayName() => "Martingale betting method";
         public virtual string GetMethodCompactName() => $"martingale-{SelectedColor}";
-        //string IGameRollupRecorder.GetMethodDisplayName() => "Martingale betting method";
 
-        //string IGameRollupRecorder.GetMethodCompactName() => "martingale";
         // write the summary file now
         public override async Task GameCompleted() {
             if (!EnableFileOutput) { return; }
 
-            var writer = new StreamWriter(GetFilepath(), true);
+            using (var writer = new StreamWriter(GetFilepath(), append: false)) {
+                await WriteTextSummaryToAsync(writer);
+            }
 
-            await WriteTextSummaryToAsync(writer);
-
-            if (EnableCsvWriter && CsvWriter != null) {
+            if (CsvWriter != null) {
                 await CsvWriter.FlushAsync();
             }
+        }
+
+        protected override void Dispose(bool disposing) {
+            if (disposing && CsvWriter is not null) {
+                CsvWriter.Flush();
+                CsvWriter.Dispose();
+                CsvWriter = null;
+            }
+            base.Dispose(disposing);
         }
 
         public async Task WriteGameSummaryToAsync(StreamWriter writer) {

@@ -45,6 +45,7 @@ namespace SayedHa.Roulette.Cli {
             var minimumBet = OptionMinimumBet();
             var maximumBet = OptionMaximumBet();
             var allowNegativeBankroll = OptionAllowNegativeBankroll();
+            var seed = OptionSeed();
             var verbose = OptionVerbose();
 
             var command = new Command(name: "simulate", description: "This can be used to simulate a large number of spins on a roulette wheel and play using various method. Reports will be generated in the output folder.") {
@@ -64,6 +65,7 @@ namespace SayedHa.Roulette.Cli {
                 minimumBet,
                 maximumBet,
                 allowNegativeBankroll,
+                seed,
                 verbose
             };
             command.SetAction(parseResult => ExecuteSimulateAsync(new SimulateCommandOptions {
@@ -79,10 +81,11 @@ namespace SayedHa.Roulette.Cli {
                 EnableBondMartingale = GetValueIfPassed(parseResult, enableBondMartingale),
                 EnableGreen = GetValueIfPassed(parseResult, enableGreen),
                 EnableStopWhenBankrupt = GetValueIfPassed(parseResult, stopWhenBankrupt),
-                InitialBankroll = parseResult.GetValue(initialBankroll),
+                InitialBankroll = GetValueIfPassed(parseResult, initialBankroll),
                 MinimumBet = GetValueIfPassed(parseResult, minimumBet),
                 MaximumBet = GetValueIfPassed(parseResult, maximumBet),
                 AllowNegativeBankroll = GetValueIfPassed(parseResult, allowNegativeBankroll),
+                Seed = GetValueIfPassed(parseResult, seed),
                 Verbose = parseResult.GetValue(verbose),
             }));
             return command;
@@ -108,7 +111,7 @@ namespace SayedHa.Roulette.Cli {
             var gameController = new RouletteGameController(gameSettings, options.OutputPath, options.FilenamePrefix);
             await gameController.PlayAll();
             watch.Stop();
-            Console.WriteLine($"num spins: {options.NumberOfSpins:N0}\ntime: {watch.Elapsed.TotalSeconds}\nfilenames: '{options.FilenamePrefix}*'");
+            Console.WriteLine($"num spins: {gameSettings.NumberOfSpins:N0}\ntime: {watch.Elapsed.TotalSeconds}\nfilenames: '{options.FilenamePrefix}*'");
         }
 
         private void WriteOptionsToLog(SimulateCommandOptions options, GameSettings gameSettings) {
@@ -118,6 +121,7 @@ namespace SayedHa.Roulette.Cli {
             _reporter.WriteLine($"num spins: {options.NumberOfSpins}");
             // the type the simulation uses, after the settings files and the defaults
             _reporter.WriteLine($"roulette type: {gameSettings.RouletteType}");
+            _reporter.WriteLine($"seed: {gameSettings.Seed}");
             _reporter.WriteLine($"enableCsv: {options.EnableCsvOutput}");
             _reporter.WriteLine($"enableNumDetails: {options.EnableNumberDetails}");
             _reporter.WriteLine($"console logger: {options.EnableConsoleLogger}");
@@ -148,9 +152,18 @@ namespace SayedHa.Roulette.Cli {
             }
 
             var gameSettings = merged.Deserialize<GameSettings>(GameSettingsFactory.JsonOptions) ?? new GameSettings();
+            // --initial-bankroll has a default of 10000; it only applies when no settings file sets the bankroll
+            if (options.InitialBankroll is null && !merged.ContainsKey(nameof(GameSettings.InitialBankroll))) {
+                gameSettings.InitialBankroll = DefaultInitialBankroll;
+            }
             ApplyOptions(gameSettings, options);
             return gameSettings;
         }
+
+        /// <summary>
+        /// The initial bankroll used when it isn't passed and no settings file sets it.
+        /// </summary>
+        public const long DefaultInitialBankroll = 10000;
 
         private async Task MergeJsonFileAsync(JsonObject merged, string filePath, bool isRequired) {
             if (!File.Exists(filePath)) {
@@ -217,6 +230,9 @@ namespace SayedHa.Roulette.Cli {
             if (options.RouletteType != null && options.RouletteType.HasValue) {
                 gameSettings.SetRouletteType(options.RouletteType.Value);
             }
+            if (options.Seed is not null) {
+                gameSettings.Seed = options.Seed;
+            }
         }
 
         public class SimulateCommandOptions {
@@ -236,6 +252,7 @@ namespace SayedHa.Roulette.Cli {
             public int? MinimumBet { get; set; }
             public long? MaximumBet { get; set; }
             public bool? AllowNegativeBankroll { get; set; }
+            public int? Seed { get; set; }
             public bool Verbose { get; internal set; }
         }
 
@@ -245,7 +262,11 @@ namespace SayedHa.Roulette.Cli {
             };
         protected Option<int> OptionNumberOfSpins() =>
             new Option<int>("--number-of-spins") {
-                Description = "Number of spins of the roulette wheel. Default is 10001"
+                Description = "Number of spins of the roulette wheel. Default is 100."
+            };
+        protected Option<int> OptionSeed() =>
+            new Option<int>("--seed") {
+                Description = "Seed for the random number generator. Runs with the same seed and settings produce the same spins."
             };
         protected Option<RouletteType> OptionRouletteType() {
             var opt = new Option<RouletteType>("--roulette-type") {

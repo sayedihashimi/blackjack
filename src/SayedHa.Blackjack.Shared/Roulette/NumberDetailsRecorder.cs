@@ -12,76 +12,81 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with SayedHa.Blackjack.  If not, see <https://www.gnu.org/licenses/>.
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Reflection.Metadata.Ecma335;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace SayedHa.Blackjack.Shared.Roulette {
     /// <summary>
     /// This will keep track of individual numbers.
+    ///
+    /// Only the cell that was hit is updated on each spin. The number of spins since a cell was
+    /// last hit is worked out from the spin it was last hit on, see <see cref="UpdateSpinsSinceLastHit"/>.
     /// </summary>
-    public class NumberDetailsRecorder : GameRecorderBase,IGameRollupRecorder, IConsoleSummaryGameRecorder {
+    public sealed class NumberDetailsRecorder : GameRecorderBase,IGameRollupRecorder, IConsoleSummaryGameRecorder {
         public NumberDetailsRecorder(GameSettings gameSettings,string outputPath) {
             OutputPath = outputPath;
             if(gameSettings == null) {
                throw new ArgumentNullException(nameof(gameSettings));
             }
             GameSettings = gameSettings;
-            // CellNumberDetailsMap = new Dictionary<GameCell, NumberDetails>();
             CellNumberList = new List<NumberDetails>();
-
-            var board = Board.BuildBoard(gameSettings);
-            foreach (var cell in board.Cells!) {
-                // CellNumberDetailsMap.Add(cell,new NumberDetails(cell));
-                CellNumberList.Add(new NumberDetails(cell));
-            }
+            _detailsByValue = Array.Empty<NumberDetails?>();
+            BuildDetails();
         }
-        public NumberDetailsRecorder(GameSettings gameSettings, string outputPath, string filenamePrefix) :this(gameSettings,outputPath) {
+        public NumberDetailsRecorder(GameSettings gameSettings, string outputPath, string? filenamePrefix) :this(gameSettings,outputPath) {
             FilenamePrefix = filenamePrefix;
         }
-        // public Dictionary<GameCell,NumberDetails> CellNumberDetailsMap { get; set; }
         public List<NumberDetails> CellNumberList { get; private init; }
-        protected GameSettings GameSettings { get; set; }
+        private NumberDetails?[] _detailsByValue;
+        private GameSettings GameSettings { get; set; }
 
-        protected long NumRedBlackSwaps { get; set; }
+        private long NumRedBlackSwaps { get; set; }
 
         public override bool IsBankrupt => false;
 
         private long _numberOfSpins = 0;
 
         private GameCellColor? _lastColor;
-        public override Task RecordSpinAsync(GameCell cell) {
-            _numberOfSpins++;
-            foreach(var item in CellNumberList) {
-                var key = item.Cell;
-                if (cell.Equals(key)) {
-                    item.NumberOfTimesHit++;
-                    item.ConsecutiveHits++;
-                    item.SpinsSinceLastHit = 0;
+        private NumberDetails? _lastHit;
 
-                    // 2 because we just incremented ConsecutiveHits
-                    if (item.ConsecutiveHits >= 2) {
-                        item.NumberOfTimesBackToBack++;
-                    }
-                    if (item.ConsecutiveHits >= 3) {
-                        item.NumberOfTimesThreeInARow++;
-                    }
-                }
-                else {
-                    item.ConsecutiveHits = 0;
-                    item.SpinsSinceLastHit++;
-                }
-
-                if (item.MaxConsecutiveHits < item.ConsecutiveHits) {
-                    item.MaxConsecutiveHits = item.ConsecutiveHits;
-                }
-                if(item.MaxNumSpinsSinceLastHit < item.SpinsSinceLastHit) {
-                    item.MaxNumSpinsSinceLastHit = item.SpinsSinceLastHit;
-                }
+        private void BuildDetails() {
+            CellNumberList.Clear();
+            var board = Board.BuildBoard(GameSettings);
+            _detailsByValue = new NumberDetails?[board.Cells!.Max(c => c.Value) + 1];
+            foreach (var cell in board.Cells!) {
+                var details = new NumberDetails(cell);
+                CellNumberList.Add(details);
+                _detailsByValue[cell.Value] = details;
             }
+        }
+
+        public override void RecordSpin(GameCell cell) {
+            _numberOfSpins++;
+            var item = _detailsByValue[cell.Value]!;
+
+            if (_lastHit is not null && _lastHit != item) {
+                _lastHit.ConsecutiveHits = 0;
+            }
+
+            // the misses since the previous hit of this cell
+            long missesBeforeThisHit = _numberOfSpins - item.LastHitSpin - 1;
+            if (item.MaxNumSpinsSinceLastHit < missesBeforeThisHit) {
+                item.MaxNumSpinsSinceLastHit = (int)missesBeforeThisHit;
+            }
+
+            item.NumberOfTimesHit++;
+            item.ConsecutiveHits++;
+            item.SpinsSinceLastHit = 0;
+            item.LastHitSpin = _numberOfSpins;
+
+            // 2 because we just incremented ConsecutiveHits
+            if (item.ConsecutiveHits >= 2) {
+                item.NumberOfTimesBackToBack++;
+            }
+            if (item.ConsecutiveHits >= 3) {
+                item.NumberOfTimesThreeInARow++;
+            }
+            if (item.MaxConsecutiveHits < item.ConsecutiveHits) {
+                item.MaxConsecutiveHits = item.ConsecutiveHits;
+            }
+            _lastHit = item;
 
             if(_numberOfSpins > 1 &&
                 cell.Color != _lastColor &&
@@ -91,16 +96,29 @@ namespace SayedHa.Blackjack.Shared.Roulette {
             }
 
             _lastColor = cell.Color;
-
-            return Task.CompletedTask;
         }
-        public string GetFilepath()=> Path.Combine(OutputPath!, !string.IsNullOrEmpty(FilenamePrefix) ? $"{FilenamePrefix}number-details.txt" : $"number-details.txt");
-        public string GetCsvFilepath() => Path.Combine(OutputPath!, !string.IsNullOrEmpty(FilenamePrefix) ? $"{FilenamePrefix}number-details.csv" : $"number-details.csv");
+
+        /// <summary>
+        /// Brings SpinsSinceLastHit and MaxNumSpinsSinceLastHit up to date for every cell.
+        /// Called before the details are reported.
+        /// </summary>
+        private void UpdateSpinsSinceLastHit() {
+            foreach (var item in CellNumberList) {
+                item.SpinsSinceLastHit = (int)(_numberOfSpins - item.LastHitSpin);
+                if (item.MaxNumSpinsSinceLastHit < item.SpinsSinceLastHit) {
+                    item.MaxNumSpinsSinceLastHit = item.SpinsSinceLastHit;
+                }
+            }
+        }
+
+        public string GetFilepath()=> GetOutputFilePath("number-details.txt");
+        public string GetCsvFilepath() => GetOutputFilePath("number-details.csv");
 
         public async Task WriteReport() {
             if(!EnableFileOutput || string.IsNullOrEmpty(GetFilepath())) {
                 return;
             }
+            UpdateSpinsSinceLastHit();
 
             using var writer = new StreamWriter(GetFilepath(), false);
             using var csvWriter = new StreamWriter(GetCsvFilepath(), false);
@@ -109,7 +127,8 @@ namespace SayedHa.Blackjack.Shared.Roulette {
             await writer.WriteLineAsync("Number details ".PadRight(60,'-'));
             await writer.WriteLineAsync(string.Empty);
 
-            await writer.WriteLineAsync($"Number of black and red swaps: {NumRedBlackSwaps:N0}, {(double)NumRedBlackSwaps/(double)GameSettings.NumberOfSpins:P}");
+            double swapRate = _numberOfSpins == 0 ? 0 : (double)NumRedBlackSwaps / _numberOfSpins;
+            await writer.WriteLineAsync($"Number of black and red swaps: {NumRedBlackSwaps:N0}, {swapRate:P}");
             await writer.WriteLineAsync(string.Empty);
 
             await csvWriter.WriteLineAsync($"cell,numHits,maxSinceLast,maxConsecutive,numBackToBack,numThreeInARow");
@@ -138,6 +157,7 @@ namespace SayedHa.Blackjack.Shared.Roulette {
         }
 
         public async Task WriteGameSummaryToAsync(StreamWriter writer) {
+            UpdateSpinsSinceLastHit();
             foreach(var item in CellNumberList) {
                 await writer.WriteAsync($"'{item.Cell.Text}',");
                 await writer.WriteAsync($"{item.NumberOfTimesHit},");
@@ -153,12 +173,11 @@ namespace SayedHa.Blackjack.Shared.Roulette {
 
         public string GetMethodCompactName() => "number-details";
         public override void Reset() {
-            CellNumberList.Clear();
-
-            var board = Board.BuildBoard(GameSettings);
-            foreach (var cell in board.Cells!) {
-                CellNumberList.Add(new NumberDetails(cell));
-            }
+            _numberOfSpins = 0;
+            NumRedBlackSwaps = 0;
+            _lastColor = null;
+            _lastHit = null;
+            BuildDetails();
         }
 
         public async Task WriteTextSummaryToAsync(StreamWriter writer) {
@@ -179,5 +198,9 @@ namespace SayedHa.Blackjack.Shared.Roulette {
         public int NumberOfTimesThreeInARow { get; set; }
         public int SpinsSinceLastHit { get; internal set; }
         public int ConsecutiveHits { get; internal set; }
+        /// <summary>
+        /// The spin (1-based) this cell was last hit on, 0 if it hasn't been hit.
+        /// </summary>
+        internal long LastHitSpin { get; set; }
     }
 }

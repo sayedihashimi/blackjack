@@ -49,6 +49,17 @@ namespace SayedHa.Blackjack.Shared.Roulette {
         public int MinimumBet { get; set; } = 1;
         public long MaximumBet { get; set; } = 50000;
         public bool AllowNegativeBankroll { get; set; }
+        /// <summary>
+        /// Seed for the random number generator. When set, a run can be reproduced exactly.
+        /// </summary>
+        public int? Seed { get; set; }
+
+        /// <summary>
+        /// What a winning bet that covers all the green cells pays, to 1.
+        /// 17 for American (0/00 split), 35 for European (single 0).
+        /// </summary>
+        public int GetGreenPayoutMultiplier() =>
+            SpecialCells is { Length: > 0 } ? 36 / SpecialCells.Length - 1 : 0;
 
         public void SetRouletteType(RouletteType rouletteType) {
             _rouletteType = rouletteType;
@@ -95,16 +106,13 @@ namespace SayedHa.Blackjack.Shared.Roulette {
             using FileStream createStream = File.Create(filepath);
             await JsonSerializer.SerializeAsync<GameSettings>(createStream, settings, _options);
             await createStream.FlushAsync();
-            await createStream.DisposeAsync();
         }
         public async Task<GameSettings?> ReadFromJsonFileAsync(string filepath) {
             Debug.Assert(!string.IsNullOrEmpty(filepath));
             using FileStream readStream = File.OpenRead(filepath);
             try {
                 Console.WriteLine($"Reading settings file from '{filepath}'");
-                var settings = await JsonSerializer.DeserializeAsync<GameSettings>(readStream, _options);
-                await readStream.DisposeAsync();
-                return settings;
+                return await JsonSerializer.DeserializeAsync<GameSettings>(readStream, _options);
             }
             catch (Exception ex) {
                 Console.WriteLine($"Error reading settings file at '{filepath}'. Error:\n{ex}");

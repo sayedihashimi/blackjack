@@ -76,7 +76,7 @@ namespace SayedHa.Blackjack.Tests {
                 "--output-path", "--filename-prefix", "--settings-file-path", "--number-of-spins", "--roulette-type",
                 "--enable-csv-output", "--enable-number-details", "--enable-console-logger", "--enable-martingale",
                 "--enable-bond-martingale", "--enable-green", "--enable-stop-when-bankrupt", "--initial-bankroll",
-                "--minimum-bet", "--maximum-bet", "--allow-negative-bankroll", "--verbose" }) {
+                "--minimum-bet", "--maximum-bet", "--allow-negative-bankroll", "--seed", "--verbose" }) {
                 Assert.Contains(option, ConsoleOut);
             }
         }
@@ -120,16 +120,35 @@ namespace SayedHa.Blackjack.Tests {
         }
 
         [Fact]
-        public async Task Test_Config_UsesOptionDefaultsForSpinsAndBankroll() {
-            // --numSpins and --initialBankroll have defaults, so a config call without them
-            // writes 10000 and 3000 even when the file held other values.
-            Assert.Equal(0, await RunAsync("config", "--numSpins", "42", "--initialBankroll", "7"));
+        public async Task Test_Config_KeepsValuesNotPassed() {
+            Assert.Equal(0, await RunAsync("config", "--numSpins", "42", "--initialBankroll", "7", "--minBet", "3", "--maxBet", "90"));
             Assert.Equal(0, await RunAsync("config", "--enablePlayerGreen", "true"));
 
             var settings = await ReadSavedSettingsAsync();
-            Assert.Equal(10000, settings!.NumberOfSpins);
-            Assert.Equal(3000, settings.InitialBankroll);
+            Assert.Equal(42, settings!.NumberOfSpins);
+            Assert.Equal(7, settings.InitialBankroll);
+            Assert.Equal(3, settings.MinimumBet);
+            Assert.Equal(90, settings.MaximumBet);
             Assert.True(settings.EnableGreen);
+        }
+
+        [Fact]
+        public async Task Test_Config_SavesMinAndMaxBet() {
+            Assert.Equal(0, await RunAsync("config", "--minBet", "25", "--maxBet", "500"));
+
+            var settings = await ReadSavedSettingsAsync();
+            Assert.Equal(25, settings!.MinimumBet);
+            Assert.Equal(500, settings.MaximumBet);
+        }
+
+        [Fact]
+        public async Task Test_Config_ReportsSettingsSavedOnlyWhenASettingIsPassed() {
+            Assert.Equal(0, await RunAsync("config", "--minBet", "25"));
+            Assert.Contains("settings saved", _reporter.Lines);
+
+            _reporter.Lines.Clear();
+            Assert.Equal(0, await RunAsync("config", "--printSettings", "true"));
+            Assert.DoesNotContain("settings saved", _reporter.Lines);
         }
 
         [Fact]
@@ -280,7 +299,9 @@ namespace SayedHa.Blackjack.Tests {
             var exitCode = await RunAsync(SimulateArgs("--number-of-spins", "2000", "--enable-csv-output", "true", "--roulette-type", "European"));
 
             Assert.Equal(0, exitCode);
-            Assert.DoesNotContain("00", GameCells());
+            var cells = GameCells();
+            Assert.Contains("0", cells);
+            Assert.DoesNotContain("00", cells);
         }
 
         // the cells of t-game.csv, one per spin
@@ -353,8 +374,44 @@ namespace SayedHa.Blackjack.Tests {
             Assert.Empty(OutputFiles());
         }
 
-        // runs a short verbose simulation and returns the "roulette type:" line it logs; it uses its own
-        // filename prefix because an earlier simulation in the same process may still hold its csv files open
+        [Fact]
+        public async Task Test_Simulate_UsesSavedInitialBankroll() {
+            Assert.Equal(0, await RunAsync("config", "--initialBankroll", "777"));
+
+            Assert.Equal(0, await RunAsync(SimulateArgs("--number-of-spins", "5", "--enable-martingale", "true")));
+
+            Assert.Contains("  initial bankroll:                  $777", TestFiles.ReadShared(Path.Combine(_folder.FullPath, "t-martingale-Black.txt")));
+        }
+
+        [Fact]
+        public async Task Test_Simulate_DefaultInitialBankrollWithoutSettings() {
+            Assert.Equal(0, await RunAsync(SimulateArgs("--number-of-spins", "5", "--enable-martingale", "true")));
+
+            Assert.Contains($"  initial bankroll:                  ${10000:N0}",TestFiles.ReadShared(Path.Combine(_folder.FullPath, "t-martingale-Black.txt")));
+        }
+
+        [Fact]
+        public async Task Test_Simulate_SameSeedGivesSameSpins() {
+            Assert.Equal(0, await RunAsync(SimulateArgs("--number-of-spins", "200", "--enable-csv-output", "true", "--seed", "42")));
+            var first = GameCells();
+            Assert.Equal(0, await RunAsync(SimulateArgs("--number-of-spins", "200", "--enable-csv-output", "true", "--seed", "42")));
+            var second = GameCells();
+            Assert.Equal(0, await RunAsync(SimulateArgs("--number-of-spins", "200", "--enable-csv-output", "true", "--seed", "43")));
+            var third = GameCells();
+
+            Assert.Equal(first, second);
+            Assert.NotEqual(first, third);
+        }
+
+        [Fact]
+        public async Task Test_SimulateHelp_ShowsTheRealDefaultNumberOfSpins() {
+            Assert.Equal(0, await RunAsync("simulate", "--help"));
+
+            Assert.Contains("Default is 100.", ConsoleOut);
+            Assert.DoesNotContain("10001", ConsoleOut);
+        }
+
+        // runs a short verbose simulation and returns the "roulette type:" line it logs
         private async Task<string> VerboseRouletteTypeAsync(params string[] extra) {
             _reporter.Lines.Clear();
             var args = new[] { "simulate", "--output-path", _folder.FullPath, "--filename-prefix", "v-" }

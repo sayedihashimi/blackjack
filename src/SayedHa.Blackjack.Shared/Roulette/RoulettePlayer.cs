@@ -16,33 +16,62 @@ using System.Diagnostics;
 
 namespace SayedHa.Blackjack.Shared.Roulette {
     public class RoulettePlayer {
-        public async Task PlayAsync(GameSettings settings, List<IGameRecorder> recorders) {
+        /// <summary>
+        /// Creates a player. When seed is set, the same seed gives the same sequence of spins.
+        /// </summary>
+        public RoulettePlayer(int? seed = null) {
+            _random = seed.HasValue ? new Random(seed.Value) : new Random();
+        }
+
+        public Task PlayAsync(GameSettings settings, List<IGameRecorder> recorders) {
             Debug.Assert(settings != null);
             Debug.Assert(recorders != null);
-            // first build the board
+
             var board = Board.BuildBoard(settings);
-            await PlayAsync(board, settings, recorders);
+            return PlayAsync(board, settings, recorders);
         }
-        public async Task PlayAsync(Board board, GameSettings settings, List<IGameRecorder> recorders) {
+        public Task PlayAsync(Board board, GameSettings settings, List<IGameRecorder> recorders) {
             Debug.Assert(board != null);
             Debug.Assert(settings != null);
             Debug.Assert(recorders != null);
 
-            var numCells = board.Cells!.Count;
-
-            var numberOfSpins = settings.NumberOfSpins;
-            for (int i = 0; i < numberOfSpins; i++) {
-                var spinValue = GetRandomCellFrom(board);
-                foreach (var recorder in recorders) {
-                    await recorder.RecordSpinAsync(spinValue);
-                }
-            }
+            Play(board, settings.NumberOfSpins, recorders);
+            return Task.CompletedTask;
         }
 
-        private Random _random = new Random();
-        // TODO: does this need to be improved?
-        protected GameCell GetRandomCellFrom(Board board) =>
-            board.Cells![GetRandomNum(board.Cells!.Count)];
+        /// <summary>
+        /// Plays numberOfSpins spins and returns the number of spins played. Play stops early when
+        /// every recorder is a betting recorder that has gone bankrupt and stops when bankrupt.
+        /// </summary>
+        public long Play(Board board, long numberOfSpins, List<IGameRecorder> recorders) {
+            var cells = board.Cells!;
+            var recorderArray = recorders.ToArray();
+            bool canStopEarly = recorderArray.Length > 0 && recorderArray.All(r => !r.IsObserver);
+
+            long spin = 0;
+            for (; spin < numberOfSpins; spin++) {
+                if (canStopEarly && AllBankrupt(recorderArray)) {
+                    break;
+                }
+                var spinValue = cells[_random.Next(cells.Count)];
+                foreach (var recorder in recorderArray) {
+                    recorder.RecordSpin(spinValue);
+                }
+            }
+            return spin;
+        }
+
+        private static bool AllBankrupt(IGameRecorder[] recorders) {
+            foreach (var recorder in recorders) {
+                if (!(recorder.StopWhenBankrupt && recorder.IsBankrupt)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private readonly Random _random;
+        // max is exclusive
         public int GetRandomNum(int max) =>
             _random.Next(max);
     }

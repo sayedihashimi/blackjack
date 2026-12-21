@@ -69,9 +69,9 @@ namespace SayedHa.Roulette.Cli {
             };
             command.SetAction(parseResult => SaveConfigAsync(new ConfigCommandArgs {
                 rouletteType = parseResult.GetValue(rouletteType),
-                initialBankroll = parseResult.GetValue(initialBankroll),
-                numSpins = parseResult.GetValue(numSpins),
-                minBet = parseResult.GetValue(minBet),
+                initialBankroll = GetValueIfPassed(parseResult, initialBankroll),
+                numSpins = GetValueIfPassed(parseResult, numSpins),
+                minBet = GetValueIfPassed(parseResult, minBet),
                 maxBet = GetValueIfPassed(parseResult, maxBet),
                 stopWhenBankrupt = GetValueIfPassed(parseResult, stopWhenBankrupt),
                 enableReportNumberDetails = GetValueIfPassed(parseResult, enableReportNumberDetails),
@@ -86,8 +86,7 @@ namespace SayedHa.Roulette.Cli {
             return command;
         }
 
-        // TODO: revisit how this is implemented, currently all settings are set
-        //       better would be to only apply the changes to values that are passed in.
+        // Only the values that are passed in change; the others keep their saved values.
         private async Task SaveConfigAsync(ConfigCommandArgs config) {
             var settings = await _defaultGameSettingsFile.GetOrCreateGameSettingsFileAsync();
             // only set properties which have a non-null value
@@ -99,6 +98,8 @@ namespace SayedHa.Roulette.Cli {
             }
             settings.InitialBankroll = config.initialBankroll ?? settings.InitialBankroll;
             settings.NumberOfSpins = config.numSpins ?? settings.NumberOfSpins;
+            settings.MinimumBet = config.minBet ?? settings.MinimumBet;
+            settings.MaximumBet = config.maxBet ?? settings.MaximumBet;
             settings.StopWhenBankrupt = config.stopWhenBankrupt ?? settings.StopWhenBankrupt;
             settings.EnableNumberDetails = config.enableReportNumberDetails ?? settings.EnableNumberDetails;
             settings.EnableMartingale = config.enablePlayerMartingale ?? settings.EnableMartingale;
@@ -110,9 +111,11 @@ namespace SayedHa.Roulette.Cli {
             // save the settings now
             await _defaultGameSettingsFile.SaveGameSettingsConfigAsync(settings);
 
-            var wasSettingPassed = config.initialBankroll == null && config.numSpins == null && config.stopWhenBankrupt == null && config.enableReportNumberDetails == null &&
-                                    config.enablePlayerMartingale == null && config.enablePlayerBondMartingale == null && config.enablePlayerGreen == null &&
-                                    config.enableConsoleLogger == null && config.enableCsvFileOutput == null;
+            var wasSettingPassed = config.rouletteType != null || config.initialBankroll != null || config.numSpins != null ||
+                                    config.minBet != null || config.maxBet != null || config.stopWhenBankrupt != null ||
+                                    config.enableReportNumberDetails != null || config.enablePlayerMartingale != null ||
+                                    config.enablePlayerBondMartingale != null || config.enablePlayerGreen != null ||
+                                    config.enableConsoleLogger != null || config.enableCsvFileOutput != null;
             if (wasSettingPassed) {
                 _reporter.WriteLine($"settings saved");
             }
@@ -125,13 +128,11 @@ namespace SayedHa.Roulette.Cli {
 
         public Option<int> OptionNumberOfSpins() =>
             new Option<int>("--numSpins") {
-                Description = "number of spins",
-                DefaultValueFactory = _ => 10000
+                Description = "number of spins"
             };
         public Option<long> OptionInitialBankroll() =>
             new Option<long>("--initialBankroll") {
-                Description = "initial bankroll (amount of money to play)",
-                DefaultValueFactory = _ => 3000
+                Description = "initial bankroll (amount of money to play)"
             };
         // Option with a value that needs to be selected from a list of allowed values.
         public Option<string> OptionRouletteType() {
@@ -141,8 +142,7 @@ namespace SayedHa.Roulette.Cli {
         }
         public Option<int> OptionMinBet() =>
             new Option<int>("--minBet") {
-                Description = "minimum bet for the table",
-                DefaultValueFactory = _ => 5
+                Description = "minimum bet for the table"
             };
 
         public Option<int> OptionMaxBet() =>

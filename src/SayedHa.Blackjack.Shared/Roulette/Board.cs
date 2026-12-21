@@ -16,16 +16,19 @@ namespace SayedHa.Blackjack.Shared.Roulette {
     public class Board {
         public List<GameCell>? Cells { get; set; }
 
+        /// <summary>
+        /// The red numbers on a real roulette wheel; the other numbers from 1 to 36 are black.
+        /// </summary>
+        public static readonly IReadOnlySet<int> RedNumbers = new HashSet<int> {
+            1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36
+        };
+
         public static Board BuildBoard(GameSettings settings) {
             var factory = new GameCell.GameCellFactory();
             var cells = new List<GameCell>();
-            // build a list of GameCells starting with 1 - 36 alternating red and black, then add special cells
-
-            // 1 is red
-            var currentColor = GameCellColor.Red;
+            // build a list of GameCells for 1 - 36 with the colors of a real wheel, then add special cells
             for (int i = 1; i <= 36; i++) {
-                cells.Add(factory.NewCell(i, currentColor));
-                currentColor = currentColor == GameCellColor.Black ? GameCellColor.Red : GameCellColor.Black;
+                cells.Add(factory.NewCell(i, RedNumbers.Contains(i) ? GameCellColor.Red : GameCellColor.Black));
             }
 
             // add special cells as specified in settings

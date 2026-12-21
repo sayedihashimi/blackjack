@@ -19,56 +19,70 @@ namespace SayedHa.Blackjack.Shared.Roulette {
         public CsvGameRecorder(string outputPath) : base() {
             Debug.Assert(!string.IsNullOrEmpty(outputPath));
             OutputPath = outputPath;
-            //CsvFilePath = csvFilepath;
         }
-        public CsvGameRecorder(string outputPath, string filenamePrefix) : this(outputPath) {
+        public CsvGameRecorder(string outputPath, string? filenamePrefix) : this(outputPath) {
             FilenamePrefix = filenamePrefix;
         }
-        public virtual string GetCsvFilePath() => Path.Combine(OutputPath!, !string.IsNullOrEmpty(FilenamePrefix) ? $"{FilenamePrefix}game.csv" : $"game.csv");
+        public virtual string GetCsvFilePath() => GetOutputFilePath("game.csv");
         protected StreamWriter? StreamWriter { get; set; }
+        private protected CsvLineBuilder Line { get; } = new CsvLineBuilder();
 
         public override bool IsBankrupt => false;
 
         protected bool isInitalized = false;
         private bool disposedValue;
 
-        protected async Task InitalizeAsync() {
-            if (!EnableFileOutput) { return; }
+        /// <summary>
+        /// When false, no per-spin csv file is written. Subclasses can still record stats.
+        /// </summary>
+        protected virtual bool ShouldWriteCsv => EnableFileOutput;
 
+        protected void Initalize() {
             isInitalized = true;
-            StreamWriter = new StreamWriter(GetCsvFilePath(), false);
-            await WriteHeaderAsync();
+            StreamWriter = CreateOutputFileWriter(GetCsvFilePath());
+            WriteHeader();
         }
-        protected virtual async Task WriteHeaderAsync() {
-            if (!EnableFileOutput) { return; }
+        protected virtual void WriteHeader() {
+            StreamWriter!.WriteLine("text,color");
+        }
+        protected virtual void WriteLineFor(GameCell cell) {
+            Line.Append(cell.Text).Append(',').Append(ColorText(cell.Color)).WriteLineTo(StreamWriter!);
+        }
+        public override void RecordSpin(GameCell cell) {
+            WriteCsvLine(cell);
+        }
 
-            await StreamWriter!.WriteLineAsync("text,color");
-        }
-        protected virtual async Task WriteLineForAsync(GameCell cell) {
-            if (!EnableFileOutput) { return; }
+        protected void WriteCsvLine(GameCell cell) {
+            if (!ShouldWriteCsv) { return; }
             if (!isInitalized) {
-                await InitalizeAsync();
+                Initalize();
             }
-            await StreamWriter!.WriteLineAsync($"{cell.Text},{cell.Color}");
+            WriteLineFor(cell);
         }
-        public override async Task RecordSpinAsync(GameCell cell) {
-            await WriteLineForAsync(cell);
-        }
+
+        protected static string ColorText(GameCellColor color) => color switch {
+            GameCellColor.Red => "Red",
+            GameCellColor.Black => "Black",
+            GameCellColor.Green => "Green",
+            _ => color.ToString()
+        };
 
         public override async Task GameCompleted() {
-            if(StreamWriter != null) {
+            if (StreamWriter != null) {
                 await StreamWriter.FlushAsync();
             }
         }
 
-        protected new void Dispose(bool disposing) {
+        protected override void Dispose(bool disposing) {
             if (!disposedValue) {
                 if (disposing && StreamWriter is not null) {
                     StreamWriter.Flush();
-                    StreamWriter.Close();
+                    StreamWriter.Dispose();
+                    StreamWriter = null;
                 }
                 disposedValue = true;
             }
+            base.Dispose(disposing);
         }
     }
 }
