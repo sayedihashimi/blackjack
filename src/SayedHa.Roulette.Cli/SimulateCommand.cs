@@ -152,8 +152,9 @@ namespace SayedHa.Roulette.Cli {
             }
 
             var gameSettings = merged.Deserialize<GameSettings>(GameSettingsFactory.JsonOptions) ?? new GameSettings();
-            // --initial-bankroll has a default of 10000; it only applies when no settings file sets the bankroll
-            if (options.InitialBankroll is null && !merged.ContainsKey(nameof(GameSettings.InitialBankroll))) {
+            // --initial-bankroll has a default of 10000; it applies when no settings file sets a bankroll.
+            // `roulette config` saves every setting, so a saved bankroll of 0 means it was never set.
+            if (options.InitialBankroll is null && gameSettings.InitialBankroll <= 0) {
                 gameSettings.InitialBankroll = DefaultInitialBankroll;
             }
             ApplyOptions(gameSettings, options);

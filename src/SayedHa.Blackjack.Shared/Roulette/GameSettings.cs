@@ -57,9 +57,10 @@ namespace SayedHa.Blackjack.Shared.Roulette {
         /// <summary>
         /// What a winning bet that covers all the green cells pays, to 1.
         /// 17 for American (0/00 split), 35 for European (single 0).
+        /// Never less than 1, so a custom wheel with no green cells, or a lot of them, still gives a usable payout.
         /// </summary>
         public int GetGreenPayoutMultiplier() =>
-            SpecialCells is { Length: > 0 } ? 36 / SpecialCells.Length - 1 : 0;
+            SpecialCells is { Length: > 0 } ? Math.Max(1, 36 / SpecialCells.Length - 1) : 1;
 
         public void SetRouletteType(RouletteType rouletteType) {
             _rouletteType = rouletteType;

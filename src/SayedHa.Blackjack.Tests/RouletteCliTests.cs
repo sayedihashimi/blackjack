@@ -384,6 +384,16 @@ namespace SayedHa.Blackjack.Tests {
         }
 
         [Fact]
+        public async Task Test_Simulate_DefaultInitialBankrollAfterConfigWithoutBankroll() {
+            // config saves every setting, including the GameSettings default bankroll of 0
+            Assert.Equal(0, await RunAsync("config", "--enablePlayerGreen", "true"));
+
+            Assert.Equal(0, await RunAsync(SimulateArgs("--number-of-spins", "5", "--enable-martingale", "true")));
+
+            Assert.Contains($"  initial bankroll:                  ${10000:N0}", TestFiles.ReadShared(Path.Combine(_folder.FullPath, "t-martingale-Black.txt")));
+        }
+
+        [Fact]
         public async Task Test_Simulate_DefaultInitialBankrollWithoutSettings() {
             Assert.Equal(0, await RunAsync(SimulateArgs("--number-of-spins", "5", "--enable-martingale", "true")));
 

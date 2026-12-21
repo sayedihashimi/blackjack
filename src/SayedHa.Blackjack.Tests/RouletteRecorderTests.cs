@@ -511,6 +511,40 @@ namespace SayedHa.Blackjack.Tests {
         }
 
         [Fact]
+        public async Task Test_NumberDetails_CellNumberListIsUpToDateWithoutFileOutput() {
+            var recorder = new NumberDetailsRecorder(new GameSettings(), "unused", "t-") { EnableFileOutput = false };
+
+            await SpinAsync(recorder, new[] { Red }.Concat(Enumerable.Repeat(Black, 10)).ToArray());
+            await recorder.GameCompleted();
+
+            var one = recorder.CellNumberList.Single(d => d.Cell.Text == "1");
+            Assert.Equal(10, one.SpinsSinceLastHit);
+            Assert.Equal(10, one.MaxNumSpinsSinceLastHit);
+        }
+
+        [Fact]
+        public async Task Test_NumberDetails_IgnoresACellFromAnotherBoard() {
+            var european = new GameSettings();
+            european.SetRouletteType(RouletteType.European);
+            var recorder = new NumberDetailsRecorder(european, "unused", "t-") { EnableFileOutput = false };
+
+            await SpinAsync(recorder, Red, DoubleZero, Red);
+
+            Assert.Equal(2, recorder.CellNumberList.Single(d => d.Cell.Text == "1").NumberOfTimesHit);
+            Assert.Equal(37, recorder.CellNumberList.Count);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(40)]
+        public void Test_GameSettings_GreenPayoutIsAtLeastOneOnCustomWheels(int numberOfGreenCells) {
+            var settings = new GameSettings();
+            settings.SetCustomRouletteType(Enumerable.Range(0, numberOfGreenCells).Select(i => $"g{i}").ToArray());
+
+            Assert.Equal(1, settings.GetGreenPayoutMultiplier());
+        }
+
+        [Fact]
         public async Task Test_NumberDetails_ResetClearsEverything() {
             var recorder = new NumberDetailsRecorder(new GameSettings(), "unused", "t-") { EnableFileOutput = false };
 

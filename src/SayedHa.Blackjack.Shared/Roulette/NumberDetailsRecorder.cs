@@ -26,14 +26,23 @@ namespace SayedHa.Blackjack.Shared.Roulette {
                throw new ArgumentNullException(nameof(gameSettings));
             }
             GameSettings = gameSettings;
-            CellNumberList = new List<NumberDetails>();
+            _details = new List<NumberDetails>();
             _detailsByValue = Array.Empty<NumberDetails?>();
             BuildDetails();
         }
         public NumberDetailsRecorder(GameSettings gameSettings, string outputPath, string? filenamePrefix) :this(gameSettings,outputPath) {
             FilenamePrefix = filenamePrefix;
         }
-        public List<NumberDetails> CellNumberList { get; private init; }
+        private readonly List<NumberDetails> _details;
+        /// <summary>
+        /// The details for each cell, with SpinsSinceLastHit and MaxNumSpinsSinceLastHit up to date.
+        /// </summary>
+        public List<NumberDetails> CellNumberList {
+            get {
+                UpdateSpinsSinceLastHit();
+                return _details;
+            }
+        }
         private NumberDetails?[] _detailsByValue;
         private GameSettings GameSettings { get; set; }
 
@@ -47,19 +56,22 @@ namespace SayedHa.Blackjack.Shared.Roulette {
         private NumberDetails? _lastHit;
 
         private void BuildDetails() {
-            CellNumberList.Clear();
+            _details.Clear();
             var board = Board.BuildBoard(GameSettings);
             _detailsByValue = new NumberDetails?[board.Cells!.Max(c => c.Value) + 1];
             foreach (var cell in board.Cells!) {
                 var details = new NumberDetails(cell);
-                CellNumberList.Add(details);
+                _details.Add(details);
                 _detailsByValue[cell.Value] = details;
             }
         }
 
         public override void RecordSpin(GameCell cell) {
+            // ignore a cell that isn't on this recorder's board
+            if ((uint)cell.Value >= (uint)_detailsByValue.Length || _detailsByValue[cell.Value] is not { } item) {
+                return;
+            }
             _numberOfSpins++;
-            var item = _detailsByValue[cell.Value]!;
 
             if (_lastHit is not null && _lastHit != item) {
                 _lastHit.ConsecutiveHits = 0;
@@ -103,7 +115,7 @@ namespace SayedHa.Blackjack.Shared.Roulette {
         /// Called before the details are reported.
         /// </summary>
         private void UpdateSpinsSinceLastHit() {
-            foreach (var item in CellNumberList) {
+            foreach (var item in _details) {
                 item.SpinsSinceLastHit = (int)(_numberOfSpins - item.LastHitSpin);
                 if (item.MaxNumSpinsSinceLastHit < item.SpinsSinceLastHit) {
                     item.MaxNumSpinsSinceLastHit = item.SpinsSinceLastHit;
@@ -132,7 +144,7 @@ namespace SayedHa.Blackjack.Shared.Roulette {
             await writer.WriteLineAsync(string.Empty);
 
             await csvWriter.WriteLineAsync($"cell,numHits,maxSinceLast,maxConsecutive,numBackToBack,numThreeInARow");
-            foreach(var item in CellNumberList) {
+            foreach(var item in _details) {
                 var key = item.Cell;
                 await writer.WriteLineAsync($"---- {key.Text} ---".PadRight(11,'-'));
                 await writer.WriteLineAsync($"Number of hits:                  {item.NumberOfTimesHit:N0}");
@@ -158,7 +170,7 @@ namespace SayedHa.Blackjack.Shared.Roulette {
 
         public async Task WriteGameSummaryToAsync(StreamWriter writer) {
             UpdateSpinsSinceLastHit();
-            foreach(var item in CellNumberList) {
+            foreach(var item in _details) {
                 await writer.WriteAsync($"'{item.Cell.Text}',");
                 await writer.WriteAsync($"{item.NumberOfTimesHit},");
                 await writer.WriteAsync($"{item.MaxNumSpinsSinceLastHit},");
