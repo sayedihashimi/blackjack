@@ -45,7 +45,9 @@ namespace SayedHa.Roulette.Cli {
                     GetFromServices<IDefaultGameSettingsFile>()).CreateCommand()
             };
 
-            return await rootCommand.Parse(args).InvokeAsync();
+            // simulate handles Ctrl+C itself. Without this, System.CommandLine also handles it, and
+            // ends the process if the reports take longer than its timeout.
+            return await rootCommand.Parse(args).InvokeAsync(new InvocationConfiguration { ProcessTerminationTimeout = null });
         }
         private void RegisterServices() {
             _services = new ServiceCollection();

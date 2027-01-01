@@ -41,15 +41,16 @@ namespace SayedHa.Blackjack.Shared.Roulette {
 
         /// <summary>
         /// Plays numberOfSpins spins and returns the number of spins played. Play stops early when
-        /// every recorder is a betting recorder that has gone bankrupt and stops when bankrupt.
+        /// every recorder is a betting recorder that has gone bankrupt and stops when bankrupt, or when
+        /// cancellationToken is canceled. Cancellation doesn't throw, so the spins played so far can be reported.
         /// </summary>
-        public long Play(Board board, long numberOfSpins, List<IGameRecorder> recorders) {
+        public long Play(Board board, long numberOfSpins, List<IGameRecorder> recorders, CancellationToken cancellationToken = default) {
             var cells = board.Cells!;
             var recorderArray = recorders.ToArray();
             bool canStopEarly = recorderArray.Length > 0 && recorderArray.All(r => !r.IsObserver);
 
             long spin = 0;
-            for (; spin < numberOfSpins; spin++) {
+            for (; spin < numberOfSpins && !cancellationToken.IsCancellationRequested; spin++) {
                 if (canStopEarly && AllBankrupt(recorderArray)) {
                     break;
                 }

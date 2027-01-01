@@ -20,6 +20,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -693,6 +694,48 @@ namespace SayedHa.Blackjack.Tests {
 
             Assert.Equal(10_000, played);
             Assert.Equal(10_000, stats.NumberOfSpins);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(25)]
+        public async Task Test_PlayAll_CanceledWritesReportsForTheSpinsSoFar(int spinsBeforeCancel) {
+            using var folder = new TempFolder();
+            using var cts = new CancellationTokenSource();
+            var settings = new GameSettings {
+                NumberOfSpins = 10_000,
+                InitialBankroll = 1000,
+                EnableCsvFileOutput = true,
+                EnableNumberDetails = true,
+                EnableMartingale = true,
+                EnableBondMartingale = true,
+                EnableGreen = true
+            };
+            var controller = new RouletteGameController(settings, folder.FullPath, "t-");
+            controller.AddGameRecorder(new CancelingRecorder(cts, spinsBeforeCancel));
+
+            long played = await controller.PlayAll(cts.Token);
+
+            Assert.Equal(spinsBeforeCancel, played);
+            Assert.Contains($"Number of spins: {spinsBeforeCancel}\n", TestFiles.ReadShared(folder.Combine("t-summary.txt")));
+            if (spinsBeforeCancel > 0) {
+                Assert.Equal(spinsBeforeCancel + 1, TestFiles.ReadSharedLines(folder.Combine("t-game.csv")).Length);
+            }
+        }
+
+        // cancels after the given number of spins, like Ctrl+C in the CLI
+        private sealed class CancelingRecorder : GameRecorderBase {
+            private readonly CancellationTokenSource _cts;
+            private int _spinsLeft;
+            public CancelingRecorder(CancellationTokenSource cts, int spins) {
+                _cts = cts;
+                _spinsLeft = spins;
+                if (spins == 0) { cts.Cancel(); }
+            }
+            public override bool IsBankrupt => false;
+            public override void RecordSpin(GameCell cell) {
+                if (--_spinsLeft == 0) { _cts.Cancel(); }
+            }
         }
     }
 }
