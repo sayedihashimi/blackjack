@@ -99,14 +99,18 @@ namespace SayedHa.Blackjack.Shared.Roulette {
             }
         }
 
-        public async Task PlayAll() {
+        /// <summary>
+        /// Plays all the spins, writes the reports and returns the number of spins played.
+        /// When cancellationToken is canceled the spins stop, and the reports cover the spins played so far.
+        /// </summary>
+        public async Task<long> PlayAll(CancellationToken cancellationToken = default) {
             Console.WriteLine($"Starting play for {GameSettings.NumberOfSpins} spins of {GameSettings.RouletteType} roulette.");
             if (GameSettings.EnableCsvFileOutput && GameSettings.NumberOfSpins >= LargeCsvSpinCount) {
                 Console.WriteLine($"Warning: csv output is enabled, the per-spin csv files will take about {GameSettings.NumberOfSpins / 10_000:N0} MB each.");
             }
 
             var player = new RoulettePlayer(GameSettings.Seed);
-            player.Play(Board, GameSettings.NumberOfSpins, Recorders);
+            long spinsPlayed = player.Play(Board, GameSettings.NumberOfSpins, Recorders, cancellationToken);
 
             foreach (var recorder in Recorders) {
                 await recorder.GameCompleted();
@@ -119,6 +123,7 @@ namespace SayedHa.Blackjack.Shared.Roulette {
 
                 recorder.Dispose();
             }
+            return spinsPlayed;
         }
 
         public async Task PlayRollup(int numGames) {

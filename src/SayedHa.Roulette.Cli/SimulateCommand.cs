@@ -109,9 +109,46 @@ namespace SayedHa.Roulette.Cli {
             }
             var watch = Stopwatch.StartNew();
             var gameController = new RouletteGameController(gameSettings, options.OutputPath, options.FilenamePrefix);
-            await gameController.PlayAll();
+            long spinsPlayed = await PlayUntilDoneOrCtrlCAsync(gameController);
             watch.Stop();
-            Console.WriteLine($"num spins: {gameSettings.NumberOfSpins:N0}\ntime: {watch.Elapsed.TotalSeconds}\nfilenames: '{options.FilenamePrefix}*'");
+            if (spinsPlayed < gameSettings.NumberOfSpins) {
+                Console.WriteLine($"Stopped early, after {spinsPlayed:N0} of {gameSettings.NumberOfSpins:N0} spins.");
+            }
+            Console.WriteLine($"num spins: {spinsPlayed:N0}\ntime: {watch.Elapsed.TotalSeconds}\nfilenames: '{options.FilenamePrefix}*'");
+        }
+
+        /// <summary>
+        /// Plays the game. The first Ctrl+C stops the spins and the reports are still written,
+        /// a second Ctrl+C ends the process.
+        /// </summary>
+        private static async Task<long> PlayUntilDoneOrCtrlCAsync(RouletteGameController gameController) {
+            // not disposed, because the task below can outlive this method
+            var cts = new CancellationTokenSource();
+            int presses = 0;
+            ConsoleCancelEventHandler onCancel = (_, e) => {
+                if (Interlocked.Increment(ref presses) > 1) {
+                    return;
+                }
+                e.Cancel = true;
+                // Writing to the console can block, for example while text is selected in the terminal, and a
+                // blocked handler also blocks the next Ctrl+C. So write from another thread, before the spins
+                // stop so the message comes before the report.
+                _ = Task.Run(() => {
+                    try {
+                        Console.WriteLine("Stopping, the report covers the spins so far. Press Ctrl+C again to exit immediately.");
+                    }
+                    finally {
+                        cts.Cancel();
+                    }
+                });
+            };
+            Console.CancelKeyPress += onCancel;
+            try {
+                return await gameController.PlayAll(cts.Token);
+            }
+            finally {
+                Console.CancelKeyPress -= onCancel;
+            }
         }
 
         private void WriteOptionsToLog(SimulateCommandOptions options, GameSettings gameSettings) {
